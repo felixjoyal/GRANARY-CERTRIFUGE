@@ -8,6 +8,22 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
+  const GAME_STATES = Object.freeze({
+    MENU: "MAIN_MENU",
+    LEVEL_SELECT: "LEVEL_SELECTION",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    LEVEL_COMPLETE: "LEVEL_COMPLETED",
+    GAME_OVER: "GAME_OVER",
+    RESTART: "RESTART",
+  });
+
+  const LEVELS = [
+    { number: 1, name: "Intake Terrace", rpm: 24, totalOre: 100 },
+    { number: 2, name: "Separator Deck", rpm: 34, totalOre: 120 },
+    { number: 3, name: "High Silo Crown", rpm: 46, totalOre: 140 },
+  ];
+
   const ui = {
     hudBar: document.getElementById("hudBar"),
     levelLabel: document.getElementById("hudLevelLabel"),
@@ -27,13 +43,26 @@
     levelPanel: document.getElementById("levelPanel"),
     instructionsPanel: document.getElementById("instructionsPanel"),
     settingsPanel: document.getElementById("settingsPanel"),
+    pausedPanel: document.getElementById("pausedPanel"),
+    levelCompletePanel: document.getElementById("levelCompletePanel"),
+    gameOverPanel: document.getElementById("gameOverPanel"),
     exitPanel: document.getElementById("exitPanel"),
+    completeSummary: document.getElementById("completeSummary"),
+    gameOverSummary: document.getElementById("gameOverSummary"),
     playBtn: document.getElementById("btnPlay"),
     levelsBtn: document.getElementById("btnLevels"),
     instructionsBtn: document.getElementById("btnInstructions"),
     settingsBtn: document.getElementById("btnSettings"),
     exitBtn: document.getElementById("btnExit"),
     returnMenuBtn: document.getElementById("btnReturnMenu"),
+    resumeGameBtn: document.getElementById("btnResumeGame"),
+    pausedRestartBtn: document.getElementById("btnPausedRestart"),
+    pausedMenuBtn: document.getElementById("btnPausedMenu"),
+    nextLevelBtn: document.getElementById("btnNextLevel"),
+    completeRestartBtn: document.getElementById("btnCompleteRestart"),
+    completeMenuBtn: document.getElementById("btnCompleteMenu"),
+    gameOverRestartBtn: document.getElementById("btnGameOverRestart"),
+    gameOverMenuBtn: document.getElementById("btnGameOverMenu"),
     settingParticles: document.getElementById("settingParticles"),
     settingSpeed: document.getElementById("settingSpeed"),
   };
@@ -134,53 +163,135 @@
     ui.levelPanel.classList.add("hidden");
     ui.instructionsPanel.classList.add("hidden");
     ui.settingsPanel.classList.add("hidden");
+    ui.pausedPanel.classList.add("hidden");
+    ui.levelCompletePanel.classList.add("hidden");
+    ui.gameOverPanel.classList.add("hidden");
     ui.exitPanel.classList.add("hidden");
   }
 
-  function showMenu() {
-    state.screen = "menu";
-    state.paused = false;
-    ui.hudBar.classList.add("hidden");
-    ui.statusBadge.classList.add("hidden");
+  function setGameState(nextState, payload) {
     hideAllOverlays();
-    ui.mainMenu.classList.remove("hidden");
-    updateHud();
+
+    if (nextState === GAME_STATES.RESTART) {
+      state = createInitialState();
+      state.screen = GAME_STATES.PLAYING;
+      state.paused = false;
+      state.rpm = currentLevel.rpm || settings.baseRpm;
+      ui.hudBar.classList.remove("hidden");
+      ui.statusBadge.classList.remove("hidden");
+      updateHud();
+      return;
+    }
+
+    if (nextState === GAME_STATES.LEVEL_SELECT) {
+      state.screen = GAME_STATES.LEVEL_SELECT;
+      state.paused = false;
+      ui.hudBar.classList.add("hidden");
+      ui.statusBadge.classList.add("hidden");
+      ui.levelPanel.classList.remove("hidden");
+      updateHud();
+      return;
+    }
+
+    if (nextState === GAME_STATES.MENU) {
+      state.screen = GAME_STATES.MENU;
+      state.paused = false;
+      ui.hudBar.classList.add("hidden");
+      ui.statusBadge.classList.add("hidden");
+      ui.mainMenu.classList.remove("hidden");
+      updateHud();
+      return;
+    }
+
+    if (nextState === GAME_STATES.PLAYING) {
+      if (payload && payload.level) {
+        currentLevel = payload.level;
+        state = createInitialState();
+        state.rpm = currentLevel.rpm || settings.baseRpm;
+      }
+      state.screen = GAME_STATES.PLAYING;
+      state.paused = false;
+      ui.hudBar.classList.remove("hidden");
+      ui.statusBadge.classList.remove("hidden");
+      updateHud();
+      return;
+    }
+
+    if (nextState === GAME_STATES.PAUSED) {
+      state.screen = GAME_STATES.PAUSED;
+      state.paused = true;
+      ui.hudBar.classList.remove("hidden");
+      ui.statusBadge.classList.remove("hidden");
+      ui.pausedPanel.classList.remove("hidden");
+      updateHud();
+      return;
+    }
+
+    if (nextState === GAME_STATES.LEVEL_COMPLETE) {
+      state.screen = GAME_STATES.LEVEL_COMPLETE;
+      state.paused = true;
+      ui.hudBar.classList.remove("hidden");
+      ui.statusBadge.classList.add("hidden");
+      ui.completeSummary.textContent = `Score: ${Math.floor(state.score)} · Time: ${formatTimer(state.playTime)} · Level ${currentLevel.number} cleared.`;
+      const hasNext = currentLevel.number < LEVELS.length;
+      ui.nextLevelBtn.classList.toggle("hidden", !hasNext);
+      ui.levelCompletePanel.classList.remove("hidden");
+      updateHud();
+      return;
+    }
+
+    if (nextState === GAME_STATES.GAME_OVER) {
+      state.screen = GAME_STATES.GAME_OVER;
+      state.paused = true;
+      ui.hudBar.classList.remove("hidden");
+      ui.statusBadge.classList.add("hidden");
+      ui.gameOverSummary.textContent = `Final score: ${Math.floor(state.score)} · Separated ${Math.floor(state.separatedOre)} / ${state.totalOre} ore.`;
+      ui.gameOverPanel.classList.remove("hidden");
+      updateHud();
+    }
+  }
+
+  function showMenu() {
+    setGameState(GAME_STATES.MENU);
   }
 
   function startGame(level) {
-    if (level) {
-      currentLevel = level;
-    }
-    state = createInitialState();
-    state.screen = "playing";
-    state.rpm = currentLevel.rpm || settings.baseRpm;
-    hideAllOverlays();
-    ui.hudBar.classList.remove("hidden");
-    ui.statusBadge.classList.remove("hidden");
-    updateHud();
+    setGameState(GAME_STATES.PLAYING, level ? { level } : undefined);
   }
 
   function togglePause() {
-    if (state.screen !== "playing") return;
-    state.paused = !state.paused;
-    updateHud();
+    if (state.screen === GAME_STATES.PLAYING) {
+      setGameState(GAME_STATES.PAUSED);
+    } else if (state.screen === GAME_STATES.PAUSED) {
+      setGameState(GAME_STATES.PLAYING);
+    }
   }
 
   function resetGame() {
-    if (state.screen !== "playing") return;
-    state = createInitialState();
-    state.screen = "playing";
-    state.rpm = currentLevel.rpm || settings.baseRpm;
-    updateHud();
+    if (
+      state.screen === GAME_STATES.PLAYING ||
+      state.screen === GAME_STATES.PAUSED ||
+      state.screen === GAME_STATES.LEVEL_COMPLETE ||
+      state.screen === GAME_STATES.GAME_OVER
+    ) {
+      setGameState(GAME_STATES.RESTART);
+    }
   }
 
   function update(dt) {
-    if (state.screen === "playing" && state.paused) return;
+    if (state.screen === GAME_STATES.PLAYING && state.paused) return;
+    if (
+      state.screen === GAME_STATES.PAUSED ||
+      state.screen === GAME_STATES.LEVEL_COMPLETE ||
+      state.screen === GAME_STATES.GAME_OVER
+    ) {
+      return;
+    }
 
     state.elapsed += dt;
     const angularVelocity = (state.rpm * Math.PI * 2) / 60;
     state.rotorAngle += angularVelocity * dt;
-    if (state.screen === "playing") {
+    if (state.screen === GAME_STATES.PLAYING || state.screen === "playing") {
       state.playTime += dt;
       const remaining = Math.max(0, state.totalOre - state.separatedOre);
       if (remaining > 0) {
@@ -191,6 +302,7 @@
         state.chuteStatus = remaining < state.totalOre * 0.2 ? "Active" : "Clear";
       } else {
         state.chuteStatus = "Clear";
+        setGameState(GAME_STATES.LEVEL_COMPLETE);
       }
       state.efficiency = Math.max(
         55,
@@ -723,10 +835,7 @@
     ui.menuBtn.addEventListener("click", showMenu);
 
     ui.playBtn.addEventListener("click", () => startGame(currentLevel));
-    ui.levelsBtn.addEventListener("click", () => {
-      hideAllOverlays();
-      ui.levelPanel.classList.remove("hidden");
-    });
+    ui.levelsBtn.addEventListener("click", () => setGameState(GAME_STATES.LEVEL_SELECT));
     ui.instructionsBtn.addEventListener("click", () => {
       hideAllOverlays();
       ui.instructionsPanel.classList.remove("hidden");
@@ -740,6 +849,21 @@
       ui.exitPanel.classList.remove("hidden");
     });
     ui.returnMenuBtn.addEventListener("click", showMenu);
+
+    ui.resumeGameBtn.addEventListener("click", () => setGameState(GAME_STATES.PLAYING));
+    ui.pausedRestartBtn.addEventListener("click", () => setGameState(GAME_STATES.RESTART));
+    ui.pausedMenuBtn.addEventListener("click", showMenu);
+
+    ui.nextLevelBtn.addEventListener("click", () => {
+      const next = LEVELS.find((lvl) => lvl.number === currentLevel.number + 1);
+      if (next) startGame(next);
+      else showMenu();
+    });
+    ui.completeRestartBtn.addEventListener("click", () => setGameState(GAME_STATES.RESTART));
+    ui.completeMenuBtn.addEventListener("click", showMenu);
+
+    ui.gameOverRestartBtn.addEventListener("click", () => setGameState(GAME_STATES.RESTART));
+    ui.gameOverMenuBtn.addEventListener("click", showMenu);
 
     document.querySelectorAll("[data-close]").forEach((btn) => {
       btn.addEventListener("click", showMenu);
@@ -769,10 +893,11 @@
     window.addEventListener("resize", resizeCanvas);
 
     window.addEventListener("keydown", (event) => {
-      if (state.screen !== "playing") return;
       if (event.code === "Space") {
-        event.preventDefault();
-        togglePause();
+        if (state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED) {
+          event.preventDefault();
+          togglePause();
+        }
       } else if (event.key === "r" || event.key === "R") {
         resetGame();
       }
