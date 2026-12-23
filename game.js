@@ -180,6 +180,7 @@
       chuteStatus: "Clear",
       efficiency: 100,
       grains,
+      effects: [],
       pointer: {
         x: LOGICAL_WIDTH / 2,
         y: LOGICAL_HEIGHT / 2,
@@ -409,21 +410,79 @@
       }
     }
 
+    const activeGrains = [];
     for (const grain of state.grains) {
       grain.life += dt;
-      const densityFactor = grain.type ? grain.type.density : 0.75;
+      const ore = grain.type || ORE_TYPES[1];
+      const densityFactor = ore.density;
+
+      // Angular physics driven by drum rotation and ore density
       grain.angle += (angularVelocity * 0.42 * densityFactor + grain.angularSpeed) * dt;
       grain.rotation += dt * (1.2 + densityFactor);
 
-      // Drift radially toward the ore's target collector ring
+      // Radial centrifugal drift toward the ore's target collector ring
       const diff = grain.targetRadius - grain.radius;
-      if (Math.abs(diff) > 0.6) {
-        const pull = 1.4 + (Math.abs(state.rpm) / MAX_RPM) * 2.4;
+      if (Math.abs(diff) > 1.5) {
+        const pull = 1.6 + (Math.abs(state.rpm) / MAX_RPM) * 2.8;
         grain.radius += diff * Math.min(1, pull * dt);
-      } else {
-        grain.radius = grain.targetRadius;
-        grain.settled = true;
+        activeGrains.push(grain);
+        continue;
       }
+
+      grain.radius = grain.targetRadius;
+
+      // During gameplay, check alignment with the rotating collector gate arcs
+      if (state.screen === GAME_STATES.PLAYING && grain.life > 0.6) {
+        const gateCount = 3;
+        const gateArc = Math.PI * 0.44;
+        const gateOffset = ore.id === "heavy" ? -0.12 : ore.id === "grain" ? 0.16 : -0.2;
+        const baseRot = state.rotorAngle * gateOffset;
+
+        let aligned = false;
+        const normAngle = ((grain.angle - baseRot) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+        for (let s = 0; s < gateCount; s += 1) {
+          const start = (Math.PI * 2 * s) / gateCount;
+          if (normAngle >= start && normAngle <= start + gateArc) {
+            aligned = true;
+            break;
+          }
+        }
+
+        if (aligned) {
+          // Successful ore-to-collector separation
+          if (state.separatedOre < state.totalOre) {
+            state.separatedOre = Math.min(state.totalOre, state.separatedOre + 1);
+            state.score += ore.points;
+            state.efficiency = Math.min(100, state.efficiency + 1.5);
+          }
+          state.effects.push({
+            angle: grain.angle,
+            radius: grain.radius,
+            color: ore.stroke,
+            life: 0,
+            duration: 0.45,
+          });
+          // Do not keep collected particle
+          continue;
+        } else if (grain.life > 3.2) {
+          // Slight deflection bounce if unaligned too long
+          grain.radius -= 12;
+          grain.angularSpeed = -grain.angularSpeed * 0.8;
+          grain.life = 1.2;
+          state.efficiency = Math.max(40, state.efficiency - 0.6);
+        }
+      }
+
+      activeGrains.push(grain);
+    }
+    state.grains = activeGrains;
+
+    // Update collection burst effects
+    if (state.effects) {
+      state.effects = state.effects.filter((fx) => {
+        fx.life += dt;
+        return fx.life < fx.duration;
+      });
     }
   }
 
@@ -1010,6 +1069,23 @@
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 5. Collection burst effects on successful ore separation
+    if (state.effects && state.effects.length > 0) {
+      for (const fx of state.effects) {
+        const progress = fx.life / fx.duration;
+        const ex = cx + Math.cos(fx.angle) * fx.radius;
+        const ey = cy + Math.sin(fx.angle) * fx.radius;
+        ctx.save();
+        ctx.globalAlpha = 1 - progress;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 6 + progress * 16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
   }
 
