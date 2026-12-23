@@ -96,6 +96,7 @@
     gameOverPanel: document.getElementById("gameOverPanel"),
     exitPanel: document.getElementById("exitPanel"),
     completeSummary: document.getElementById("completeSummary"),
+    resStars: document.getElementById("resStars"),
     resScore: document.getElementById("resScore"),
     resAccuracy: document.getElementById("resAccuracy"),
     resRating: document.getElementById("resRating"),
@@ -463,21 +464,44 @@
       ui.hudBar.classList.remove("hidden");
       ui.statusBadge.classList.add("hidden");
 
-      const attempts = Math.max(1, Math.floor(state.separatedOre) + (state.penalties || 0));
-      const accuracy = Math.round((Math.floor(state.separatedOre) / attempts) * 100);
-      const rating =
-        accuracy >= 95 && state.efficiency >= 85
-          ? "S"
-          : accuracy >= 85 && state.efficiency >= 70
-          ? "A"
-          : accuracy >= 70
-          ? "B"
-          : "C";
+      const separated = Math.floor(state.separatedOre);
+      const penalties = state.penalties || 0;
+      const attempts = Math.max(1, separated + penalties);
+      const accuracy = Math.round((separated / attempts) * 100);
 
-      ui.completeSummary.textContent = `Level ${currentLevel.number} cleared in ${formatTimer(state.playTime)} · Efficiency ${Math.round(state.efficiency)}%.`;
-      if (ui.resScore) ui.resScore.textContent = Math.floor(state.score).toString();
+      // Bonus scoring breakdown: accuracy, remaining time, throughput balance, obstacle avoidance
+      const parTime = 90 + (currentLevel.number - 1) * 15;
+      const timeBonus = Math.max(0, Math.round((parTime - state.playTime) * 4));
+      const imbalance = state.chutes
+        ? Math.abs(state.chutes.A.count - state.chutes.B.count)
+        : 0;
+      const balanceBonus = Math.max(0, Math.round((20 - imbalance) * 10));
+      const avoidanceBonus = penalties === 0 ? 250 : Math.max(0, 150 - penalties * 25);
+      const accuracyBonus = Math.round(accuracy * 3);
+      const finalScore = Math.floor(state.score) + timeBonus + balanceBonus + avoidanceBonus + accuracyBonus;
+
+      let rating = "C";
+      let medal = "Bronze";
+      let stars = "★☆☆";
+      if (accuracy >= 92 && state.efficiency >= 82) {
+        rating = "S";
+        medal = "Gold";
+        stars = "★★★";
+      } else if (accuracy >= 82 && state.efficiency >= 68) {
+        rating = "A";
+        medal = "Silver";
+        stars = "★★☆";
+      } else if (accuracy >= 68) {
+        rating = "B";
+        medal = "Bronze";
+        stars = "★★☆";
+      }
+
+      ui.completeSummary.textContent = `Time +${timeBonus} · Balance +${balanceBonus} · Avoid +${avoidanceBonus} · Eff ${Math.round(state.efficiency)}%`;
+      if (ui.resStars) ui.resStars.textContent = stars;
+      if (ui.resScore) ui.resScore.textContent = finalScore.toString();
       if (ui.resAccuracy) ui.resAccuracy.textContent = `${accuracy}%`;
-      if (ui.resRating) ui.resRating.textContent = rating;
+      if (ui.resRating) ui.resRating.textContent = `${medal} · ${rating}`;
 
       const hasNext = currentLevel.number < LEVELS.length;
       ui.nextLevelBtn.classList.toggle("hidden", !hasNext);

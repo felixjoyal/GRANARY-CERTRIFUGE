@@ -470,5 +470,13 @@ button:active {
 
 .rating-badge {
   color: var(--accent-soft);
-  font-size: 1.25rem;
+  font-size: 1.05rem;
+}
+
+.stars-display {
+  margin: 2px 0 8px;
+  font-size: 1.65rem;
+  letter-spacing: 0.16em;
+  color: var(--accent-soft);
+  text-shadow: 0 0 12px rgba(240, 201, 119, 0.4);
 }
