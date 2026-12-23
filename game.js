@@ -188,6 +188,11 @@
       efficiency: 100,
       penalties: 0,
       ringCounts: { fine: 0, grain: 0, heavy: 0 },
+      chutes: {
+        A: { label: "Chute A", count: 0, capacity: Math.ceil((80 + currentLevel.number * 20) * 0.5), recent: 0, throughput: 0 },
+        B: { label: "Chute B", count: 0, capacity: Math.ceil((80 + currentLevel.number * 20) * 0.5), recent: 0, throughput: 0 },
+      },
+      chuteSampleTimer: 0,
       penaltyFlash: 0,
       augerHoppers: [
         { angle: -Math.PI * 0.5, radius: 174, arcWidth: 0.34, cycleOffset: 0, cyclePeriod: 6.5, active: false, spin: 0 },
@@ -561,8 +566,20 @@
         }
 
         if (aligned) {
-          // Successful ore-to-collector separation
+          // Successful ore-to-collector separation routed to competing Chute A (left) or Chute B (right)
           if (state.separatedOre < state.totalOre) {
+            const targetKey = Math.cos(grain.angle) < 0 ? "A" : "B";
+            const otherKey = targetKey === "A" ? "B" : "A";
+            const chuteObj =
+              state.chutes && state.chutes[targetKey].count < state.chutes[targetKey].capacity
+                ? state.chutes[targetKey]
+                : state.chutes
+                ? state.chutes[otherKey]
+                : null;
+            if (chuteObj && chuteObj.count < chuteObj.capacity) {
+              chuteObj.count += 1;
+              chuteObj.recent += 1;
+            }
             state.separatedOre = Math.min(state.totalOre, state.separatedOre + 1);
             state.score += ore.points;
             state.efficiency = Math.min(100, state.efficiency + 1.5);
@@ -593,6 +610,16 @@
       activeGrains.push(grain);
     }
     state.grains = activeGrains;
+
+    // Update per-chute throughput sample every second
+    state.chuteSampleTimer = (state.chuteSampleTimer || 0) + dt;
+    if (state.chuteSampleTimer >= 1.0 && state.chutes) {
+      state.chutes.A.throughput = state.chutes.A.recent / state.chuteSampleTimer;
+      state.chutes.B.throughput = state.chutes.B.recent / state.chuteSampleTimer;
+      state.chutes.A.recent = 0;
+      state.chutes.B.recent = 0;
+      state.chuteSampleTimer = 0;
+    }
 
     // Update collection burst effects and penalty flash
     if (state.penaltyFlash > 0) {
@@ -1376,6 +1403,42 @@
       ctx.textBaseline = "middle";
       ctx.fillText(tip, LOGICAL_WIDTH / 2, by + 14.5);
       ctx.restore();
+    }
+
+    // Competing output chute throughput & capacity gauges (Chute A left, Chute B right)
+    if (state.screen === GAME_STATES.PLAYING && state.chutes) {
+      const panels = [
+        { x: 18, y: 404, data: state.chutes.A },
+        { x: LOGICAL_WIDTH - 158, y: 404, data: state.chutes.B },
+      ];
+      for (const p of panels) {
+        const ratio = Math.min(1, p.data.count / Math.max(1, p.data.capacity));
+        const isFull = p.data.count >= p.data.capacity;
+        ctx.save();
+        ctx.fillStyle = "rgba(24, 18, 13, 0.86)";
+        ctx.strokeStyle = isFull ? "#e05a47" : "rgba(217, 155, 56, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(p.x, p.y, 140, 52);
+        ctx.strokeRect(p.x, p.y, 140, 52);
+
+        ctx.fillStyle = isFull ? "#ff9f8f" : "#f0c977";
+        ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(isFull ? `${p.data.label} · FULL` : p.data.label, p.x + 8, p.y + 16);
+
+        ctx.fillStyle = "#d9cdb8";
+        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillText(`${p.data.count}/${p.data.capacity}`, p.x + 8, p.y + 32);
+        ctx.textAlign = "right";
+        ctx.fillText(`${p.data.throughput.toFixed(1)}/s`, p.x + 132, p.y + 32);
+
+        // Capacity bar
+        ctx.fillStyle = "#140f0b";
+        ctx.fillRect(p.x + 8, p.y + 40, 124, 5);
+        ctx.fillStyle = isFull ? "#e05a47" : "#d99b38";
+        ctx.fillRect(p.x + 8, p.y + 40, 124 * ratio, 5);
+        ctx.restore();
+      }
     }
 
     if (state.paused) {
