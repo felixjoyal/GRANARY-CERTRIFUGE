@@ -1,0 +1,643 @@
+(() => {
+  "use strict";
+
+  const LOGICAL_WIDTH = 960;
+  const LOGICAL_HEIGHT = 540;
+  const MAX_DELTA_SECONDS = 0.05;
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const ui = {
+    grain: document.getElementById("statGrain"),
+    rpm: document.getElementById("statRpm"),
+    fps: document.getElementById("statFps"),
+    pauseBtn: document.getElementById("btnPause"),
+    resetBtn: document.getElementById("btnReset"),
+    statusBadge: document.getElementById("statusBadge"),
+  };
+
+  function createInitialState() {
+    const grains = [];
+    const grainCount = 24;
+    for (let i = 0; i < grainCount; i += 1) {
+      const ring = i % 3;
+      grains.push({
+        angle: (Math.PI * 2 * i) / grainCount,
+        radius: 92 + ring * 44,
+        speed: 0.55 - ring * 0.11,
+        size: 4 + (i % 3),
+        hueOffset: (i % 5) * 3,
+      });
+    }
+
+    return {
+      paused: false,
+      elapsed: 0,
+      rotorAngle: 0,
+      rpm: 24,
+      grainStored: 0,
+      grains,
+      pointer: {
+        x: LOGICAL_WIDTH / 2,
+        y: LOGICAL_HEIGHT / 2,
+        active: false,
+      },
+      fps: 60,
+      fpsAccumTime: 0,
+      fpsFrames: 0,
+      lastTimestamp: 0,
+    };
+  }
+
+  let state = createInitialState();
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = LOGICAL_WIDTH * dpr;
+    canvas.height = LOGICAL_HEIGHT * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function updateHud() {
+    ui.grain.textContent = Math.floor(state.grainStored).toString();
+    ui.rpm.textContent = state.rpm.toFixed(0);
+    ui.fps.textContent = state.fps.toString();
+    ui.pauseBtn.textContent = state.paused ? "Resume" : "Pause";
+    ui.statusBadge.textContent = state.paused
+      ? "Paused · Press Space or Resume to continue"
+      : "Running · Press Space to pause, R to reset";
+  }
+
+  function togglePause() {
+    state.paused = !state.paused;
+    updateHud();
+  }
+
+  function resetGame() {
+    state = createInitialState();
+    updateHud();
+  }
+
+  function update(dt) {
+    if (state.paused) return;
+
+    state.elapsed += dt;
+    const angularVelocity = (state.rpm * Math.PI * 2) / 60;
+    state.rotorAngle += angularVelocity * dt;
+    state.grainStored += (state.rpm / 12) * dt;
+
+    for (const grain of state.grains) {
+      grain.angle += (angularVelocity * 0.45 + grain.speed) * dt;
+    }
+  }
+
+  function drawAtmosphere() {
+    // Warm industrial dusk sky
+    const sky = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+    sky.addColorStop(0, "#1d1a18");
+    sky.addColorStop(0.45, "#2b231c");
+    sky.addColorStop(0.8, "#3a2a1d");
+    sky.addColorStop(1, "#1e1610");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Subtle warm horizon glow behind the elevator
+    const glow = ctx.createRadialGradient(
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.52,
+      40,
+      LOGICAL_WIDTH * 0.5,
+      LOGICAL_HEIGHT * 0.52,
+      480
+    );
+    glow.addColorStop(0, "rgba(217, 155, 56, 0.16)");
+    glow.addColorStop(0.6, "rgba(181, 118, 42, 0.06)");
+    glow.addColorStop(1, "rgba(24, 18, 12, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+    // Distant factory skyline silhouettes
+    ctx.fillStyle = "rgba(20, 16, 13, 0.65)";
+    const buildings = [
+      [0, 320, 85, 220],
+      [75, 285, 65, 255],
+      [130, 340, 100, 200],
+      [720, 305, 70, 235],
+      [785, 265, 85, 275],
+      [865, 315, 95, 225],
+    ];
+    for (const [x, y, w, h] of buildings) {
+      ctx.fillRect(x, y, w, h);
+    }
+
+    // Drifting steam plumes from background stacks
+    const t = state.elapsed;
+    ctx.fillStyle = "rgba(220, 200, 175, 0.05)";
+    for (let i = 0; i < 6; i += 1) {
+      const drift = (t * 14 + i * 28) % 160;
+      const sx = 98 + drift * 0.45 + Math.sin(t * 0.6 + i) * 6;
+      const sy = 278 - drift * 0.55;
+      const sr = 14 + drift * 0.18;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawGear(cx, cy, outerR, teeth, angle, color) {
+    const innerR = outerR - 8;
+    const holeR = outerR * 0.42;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < teeth; i += 1) {
+      const a0 = (Math.PI * 2 * i) / teeth;
+      const a1 = a0 + Math.PI / teeth * 0.45;
+      const a2 = a0 + Math.PI / teeth * 0.95;
+      const a3 = a0 + (Math.PI * 2) / teeth;
+      if (i === 0) {
+        ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      } else {
+        ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+      }
+      ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+      ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+      ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+    }
+    ctx.closePath();
+    ctx.moveTo(holeR, 0);
+    ctx.arc(0, 0, holeR, 0, Math.PI * 2, true);
+    ctx.fill("evenodd");
+    ctx.restore();
+  }
+
+  function drawMechanicalBackdrop() {
+    const t = state.elapsed;
+
+    // Background rotating industrial gears
+    drawGear(255, 225, 58, 12, t * 0.25, "rgba(62, 50, 38, 0.7)");
+    drawGear(325, 178, 36, 9, -t * 0.4 + 0.3, "rgba(56, 44, 34, 0.75)");
+    drawGear(700, 210, 66, 14, -t * 0.22, "rgba(62, 50, 38, 0.7)");
+    drawGear(632, 266, 38, 10, t * 0.38, "rgba(56, 44, 34, 0.75)");
+
+    // Structural vertical steel beams & cross-bracing
+    ctx.strokeStyle = "rgba(88, 72, 54, 0.55)";
+    ctx.lineWidth = 4;
+    const pillars = [190, 315, 645, 770];
+    for (const px of pillars) {
+      ctx.beginPath();
+      ctx.moveTo(px, 80);
+      ctx.lineTo(px, 500);
+      ctx.stroke();
+    }
+
+    // Overhead gantry beam
+    ctx.fillStyle = "#2f261e";
+    ctx.fillRect(150, 74, 660, 12);
+    ctx.strokeStyle = "#5c4935";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(150, 74, 660, 12);
+
+    // X-bracing
+    ctx.strokeStyle = "rgba(92, 73, 53, 0.38)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(190, 90);
+    ctx.lineTo(315, 210);
+    ctx.moveTo(315, 90);
+    ctx.lineTo(190, 210);
+    ctx.moveTo(645, 90);
+    ctx.lineTo(770, 210);
+    ctx.moveTo(770, 90);
+    ctx.lineTo(645, 210);
+    ctx.stroke();
+  }
+
+  function drawSilo(x, y, width, height, fillRatio) {
+    // Cylindrical shaded body
+    const bodyGrad = ctx.createLinearGradient(x, 0, x + width, 0);
+    bodyGrad.addColorStop(0, "#3d352d");
+    bodyGrad.addColorStop(0.28, "#726456");
+    bodyGrad.addColorStop(0.55, "#877766");
+    bodyGrad.addColorStop(0.85, "#4a4037");
+    bodyGrad.addColorStop(1, "#2f2822");
+
+    ctx.fillStyle = bodyGrad;
+    ctx.fillRect(x, y, width, height);
+
+    // Conical cap
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y);
+    ctx.lineTo(x + width / 2, y - 22);
+    ctx.lineTo(x + width + 4, y);
+    ctx.closePath();
+    ctx.fillStyle = "#5a4a3a";
+    ctx.fill();
+    ctx.strokeStyle = "#2b221a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Conical bottom hopper
+    ctx.beginPath();
+    ctx.moveTo(x, y + height);
+    ctx.lineTo(x + width, y + height);
+    ctx.lineTo(x + width * 0.68, y + height + 26);
+    ctx.lineTo(x + width * 0.32, y + height + 26);
+    ctx.closePath();
+    ctx.fillStyle = "#3c3229";
+    ctx.fill();
+    ctx.stroke();
+
+    // Horizontal steel reinforcement bands
+    ctx.strokeStyle = "rgba(38, 30, 24, 0.7)";
+    ctx.lineWidth = 2;
+    for (let by = y + 26; by < y + height; by += 28) {
+      ctx.beginPath();
+      ctx.moveTo(x, by);
+      ctx.lineTo(x + width, by);
+      ctx.stroke();
+    }
+
+    // Grain level sight-glass window
+    const gw = 10;
+    const gh = Math.max(24, height - 34);
+    const gx = x + width / 2 - gw / 2;
+    const gy = y + 17;
+    ctx.fillStyle = "#1c1611";
+    ctx.fillRect(gx, gy, gw, gh);
+    const grainH = gh * fillRatio;
+    ctx.fillStyle = "#d99b38";
+    ctx.fillRect(gx + 1, gy + gh - grainH, gw - 2, grainH);
+    ctx.strokeStyle = "#b5a48a";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(gx, gy, gw, gh);
+
+    // Outer outline
+    ctx.strokeStyle = "#241d17";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, width, height);
+  }
+
+  function drawPlatform(x, y, width, hasRailing = true) {
+    // Support deck I-beam
+    ctx.fillStyle = "#3b322a";
+    ctx.fillRect(x, y, width, 10);
+    ctx.fillStyle = "#5c4d3f";
+    ctx.fillRect(x, y, width, 3);
+    ctx.strokeStyle = "#1d1712";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x, y, width, 10);
+
+    // Steel grating ticks
+    ctx.strokeStyle = "rgba(24, 18, 13, 0.45)";
+    for (let tx = x + 12; tx < x + width; tx += 14) {
+      ctx.beginPath();
+      ctx.moveTo(tx, y + 3);
+      ctx.lineTo(tx, y + 10);
+      ctx.stroke();
+    }
+
+    if (hasRailing) {
+      ctx.strokeStyle = "#8a755c";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 16);
+      ctx.lineTo(x + width, y - 16);
+      ctx.moveTo(x, y - 8);
+      ctx.lineTo(x + width, y - 8);
+      for (let rx = x; rx <= x + width; rx += 28) {
+        ctx.moveTo(rx, y);
+        ctx.lineTo(rx, y - 16);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function drawTerracedStructures() {
+    // Left upper headhouse & silo bank
+    drawSilo(38, 128, 56, 152, 0.78);
+    drawSilo(102, 112, 62, 168, 0.62);
+    drawSilo(170, 142, 48, 138, 0.85);
+
+    // Right mid-upper silo bank
+    drawSilo(748, 122, 54, 158, 0.68);
+    drawSilo(808, 106, 62, 174, 0.82);
+    drawSilo(876, 138, 52, 142, 0.54);
+
+    // Terraced concrete foundations (3 stepped levels)
+    const terraces = [
+      // Left upper concrete ledge
+      [0, 306, 250, 234, "#352c24", "#4f4236"],
+      // Right upper concrete ledge
+      [710, 306, 250, 234, "#352c24", "#4f4236"],
+      // Mid central centrifuge terrace
+      [190, 384, 580, 156, "#2c241d", "#45392e"],
+      // Lower receiving bay floor
+      [0, 468, 960, 72, "#241d17", "#3d3126"],
+    ];
+    for (const [x, y, w, h, fill, top] of terraces) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = top;
+      ctx.fillRect(x, y, w, 6);
+      ctx.strokeStyle = "#1a140f";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+    }
+
+    // Metal platforms / catwalks bridging the terraces
+    drawPlatform(22, 300, 210, true);
+    drawPlatform(728, 300, 210, true);
+    drawPlatform(224, 378, 512, true);
+    drawPlatform(20, 462, 190, true);
+    drawPlatform(750, 462, 190, true);
+  }
+
+  function drawGrainPipe(x1, y1, x2, y2, width) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    ctx.save();
+    ctx.translate(x1, y1);
+    ctx.rotate(angle);
+
+    // Pipe body
+    const pipeGrad = ctx.createLinearGradient(0, -width / 2, 0, width / 2);
+    pipeGrad.addColorStop(0, "#4c4034");
+    pipeGrad.addColorStop(0.45, "#877560");
+    pipeGrad.addColorStop(1, "#332a22");
+    ctx.fillStyle = pipeGrad;
+    ctx.fillRect(0, -width / 2, len, width);
+
+    ctx.strokeStyle = "#221b15";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0, -width / 2, len, width);
+
+    // Animated grain flow dashes inside a center sight-strip
+    if (!state.paused || state.elapsed >= 0) {
+      const flowOffset = (state.elapsed * 46) % 24;
+      ctx.strokeStyle = "rgba(240, 201, 119, 0.72)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 17]);
+      ctx.lineDashOffset = -flowOffset;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(len - 8, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Flanges
+    ctx.fillStyle = "#5c4b3a";
+    for (let fx = 0; fx <= len; fx += Math.max(46, len / 2)) {
+      ctx.fillRect(fx - 3, -width / 2 - 3, 6, width + 6);
+    }
+
+    ctx.restore();
+  }
+
+  function drawConveyor(x1, y1, x2, y2, speedDir = 1) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+
+    ctx.save();
+    ctx.translate(x1, y1);
+    ctx.rotate(angle);
+
+    // Steel truss frame
+    ctx.fillStyle = "#2b241e";
+    ctx.fillRect(0, -6, len, 12);
+    ctx.strokeStyle = "#6c5944";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(0, -6, len, 12);
+
+    // Animated moving belt slats
+    const offset = ((state.elapsed * 38 * speedDir) % 16 + 16) % 16;
+    ctx.strokeStyle = "#4b4036";
+    ctx.lineWidth = 2;
+    for (let bx = offset; bx < len - 4; bx += 16) {
+      ctx.beginPath();
+      ctx.moveTo(bx, -5);
+      ctx.lineTo(bx, 5);
+      ctx.stroke();
+    }
+
+    // Moving golden grain mounds on top of belt
+    ctx.fillStyle = "#e0a542";
+    const gOffset = ((state.elapsed * 38 * speedDir) % 34 + 34) % 34;
+    for (let gx = gOffset; gx < len - 8; gx += 34) {
+      ctx.beginPath();
+      ctx.arc(gx, -7, 4, Math.PI, 0);
+      ctx.fill();
+    }
+
+    // End rollers
+    ctx.fillStyle = "#b5a48a";
+    ctx.beginPath();
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
+    ctx.arc(len, 0, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawPipingAndConveyors() {
+    // Grain discharge pipes from silos toward the centrifuge
+    drawGrainPipe(133, 286, 360, 210, 14);
+    drawGrainPipe(839, 286, 600, 210, 14);
+    drawGrainPipe(194, 286, 345, 250, 10);
+    drawGrainPipe(775, 286, 615, 250, 10);
+
+    // Conveyor belts connecting lower bays and mid terrace
+    drawConveyor(85, 456, 315, 368, 1);
+    drawConveyor(875, 456, 645, 368, -1);
+    drawConveyor(290, 492, 670, 492, 1);
+  }
+
+  function drawDustMotes() {
+    const t = state.elapsed;
+    ctx.fillStyle = "rgba(240, 201, 119, 0.25)";
+    for (let i = 0; i < 18; i += 1) {
+      const mx = ((i * 97 + t * (8 + (i % 5) * 2)) % LOGICAL_WIDTH);
+      const my = 70 + ((i * 61 + Math.sin(t * 0.7 + i) * 18) % 410);
+      ctx.beginPath();
+      ctx.arc(mx, my, 1.4 + (i % 2) * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawBackground() {
+    drawAtmosphere();
+    drawMechanicalBackdrop();
+    drawTerracedStructures();
+    drawPipingAndConveyors();
+  }
+
+  function drawCentrifuge() {
+    const cx = LOGICAL_WIDTH / 2;
+    const cy = LOGICAL_HEIGHT / 2;
+
+    // Outer casing rings
+    const ringRadii = [212, 180, 136, 92];
+    ringRadii.forEach((radius, index) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle =
+        index === 0 ? "rgba(217, 155, 56, 0.45)" : "rgba(181, 164, 138, 0.2)";
+      ctx.lineWidth = index === 0 ? 4 : 2;
+      ctx.stroke();
+    });
+
+    // Rotating spokes and chambers
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(state.rotorAngle);
+
+    const spokeCount = 6;
+    for (let i = 0; i < spokeCount; i += 1) {
+      const angle = (Math.PI * 2 * i) / spokeCount;
+      ctx.save();
+      ctx.rotate(angle);
+
+      // Spoke arm
+      ctx.strokeStyle = "#8a6230";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(28, 0);
+      ctx.lineTo(206, 0);
+      ctx.stroke();
+
+      // Chamber pod
+      ctx.fillStyle = "#3a2d1f";
+      ctx.strokeStyle = "#d99b38";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(198, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    // Center hub
+    const hubGrad = ctx.createRadialGradient(-8, -8, 4, 0, 0, 42);
+    hubGrad.addColorStop(0, "#f0c977");
+    hubGrad.addColorStop(0.55, "#b77c26");
+    hubGrad.addColorStop(1, "#5c3c13");
+    ctx.fillStyle = hubGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 40, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#2b1d0d";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.restore();
+
+    // Orbiting grain particles
+    for (const grain of state.grains) {
+      const gx = cx + Math.cos(grain.angle) * grain.radius;
+      const gy = cy + Math.sin(grain.angle) * grain.radius;
+      ctx.fillStyle = `hsl(${38 + grain.hueOffset}, 78%, 62%)`;
+      ctx.beginPath();
+      ctx.arc(gx, gy, grain.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawOverlay() {
+    if (state.pointer.active) {
+      ctx.strokeStyle = "rgba(240, 201, 119, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(state.pointer.x, state.pointer.y, 12, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (state.paused) {
+      ctx.fillStyle = "rgba(17, 13, 10, 0.55)";
+      ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+      ctx.fillStyle = "#f0c977";
+      ctx.font = "600 32px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("PAUSED", LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
+    }
+  }
+
+  function render() {
+    drawBackground();
+    drawCentrifuge();
+    drawDustMotes();
+    drawOverlay();
+  }
+
+  function gameLoop(timestamp) {
+    if (state.lastTimestamp === 0) {
+      state.lastTimestamp = timestamp;
+    }
+
+    const rawDt = (timestamp - state.lastTimestamp) / 1000;
+    state.lastTimestamp = timestamp;
+    const dt = Math.min(Math.max(rawDt, 0), MAX_DELTA_SECONDS);
+
+    // FPS tracking
+    state.fpsAccumTime += rawDt;
+    state.fpsFrames += 1;
+    if (state.fpsAccumTime >= 0.5) {
+      state.fps = Math.round(state.fpsFrames / state.fpsAccumTime);
+      state.fpsAccumTime = 0;
+      state.fpsFrames = 0;
+    }
+
+    update(dt);
+    render();
+    updateHud();
+
+    window.requestAnimationFrame(gameLoop);
+  }
+
+  function bindEvents() {
+    ui.pauseBtn.addEventListener("click", togglePause);
+    ui.resetBtn.addEventListener("click", resetGame);
+
+    window.addEventListener("resize", resizeCanvas);
+
+    window.addEventListener("keydown", (event) => {
+      if (event.code === "Space") {
+        event.preventDefault();
+        togglePause();
+      } else if (event.key === "r" || event.key === "R") {
+        resetGame();
+      }
+    });
+
+    canvas.addEventListener("pointermove", (event) => {
+      const rect = canvas.getBoundingClientRect();
+      state.pointer.x = ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
+      state.pointer.y = ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+      state.pointer.active = true;
+    });
+
+    canvas.addEventListener("pointerleave", () => {
+      state.pointer.active = false;
+    });
+  }
+
+  function init() {
+    resizeCanvas();
+    bindEvents();
+    updateHud();
+    window.requestAnimationFrame(gameLoop);
+  }
+
+  init();
+})();

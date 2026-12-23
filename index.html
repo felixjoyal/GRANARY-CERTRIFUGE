@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Granary Centrifuge</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="hud-bar">
+      <div class="brand">
+        <h1>Granary Centrifuge</h1>
+        <span class="subtitle">2D Strategy Prototype</span>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <span class="stat-label">Grain</span>
+          <span id="statGrain" class="stat-value">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">RPM</span>
+          <span id="statRpm" class="stat-value">24</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">FPS</span>
+          <span id="statFps" class="stat-value">60</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="btnPause" type="button">Pause</button>
+        <button id="btnReset" type="button">Reset</button>
+      </div>
+    </header>
+
+    <main class="canvas-wrap">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Granary Centrifuge game canvas"></canvas>
+      <div id="statusBadge" class="status-badge">Running &middot; Press Space to pause, R to reset</div>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
