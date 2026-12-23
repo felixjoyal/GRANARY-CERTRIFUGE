@@ -116,11 +116,98 @@
     gameOverMenuBtn: document.getElementById("btnGameOverMenu"),
     settingParticles: document.getElementById("settingParticles"),
     settingSpeed: document.getElementById("settingSpeed"),
+    settingMute: document.getElementById("settingMute"),
+    settingVolume: document.getElementById("settingVolume"),
   };
 
   let settings = {
     particles: true,
     baseRpm: 24,
+    muted: false,
+    volume: 0.6,
+  };
+
+  // Lightweight Web Audio API procedural sound engine (zero external files)
+  const AudioEngine = {
+    ctx: null,
+    masterGain: null,
+    ambientOsc: null,
+    ambientGain: null,
+
+    ensure() {
+      if (this.ctx) {
+        if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        return true;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      this.ctx = new AC();
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.value = settings.muted ? 0 : settings.volume;
+      this.masterGain.connect(this.ctx.destination);
+
+      // Subtle industrial background hum
+      this.ambientOsc = this.ctx.createOscillator();
+      this.ambientGain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 130;
+      this.ambientOsc.type = "sawtooth";
+      this.ambientOsc.frequency.value = 54;
+      this.ambientGain.gain.value = 0.04;
+      this.ambientOsc.connect(filter);
+      filter.connect(this.ambientGain);
+      this.ambientGain.connect(this.masterGain);
+      this.ambientOsc.start();
+      return true;
+    },
+
+    updateVolume() {
+      if (!this.masterGain || !this.ctx) return;
+      this.masterGain.gain.setTargetAtTime(
+        settings.muted ? 0 : settings.volume,
+        this.ctx.currentTime,
+        0.04
+      );
+    },
+
+    tone(freq, duration, type = "sine", gainPeak = 0.14, freqEnd = null) {
+      if (settings.muted || !this.ensure()) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (freqEnd !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainPeak, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    },
+
+    playSeparate(oreId) {
+      const pitch = oreId === "fine" ? 660 : oreId === "grain" ? 520 : 390;
+      this.tone(pitch, 0.12, "triangle", 0.11, pitch * 1.18);
+    },
+
+    playHopperAlarm() {
+      this.tone(175, 0.18, "sawtooth", 0.11, 120);
+    },
+
+    playCollision() {
+      this.tone(110, 0.08, "square", 0.05, 70);
+    },
+
+    playLevelComplete() {
+      this.tone(440, 0.2, "triangle", 0.14);
+      setTimeout(() => this.tone(554, 0.2, "triangle", 0.14), 120);
+      setTimeout(() => this.tone(659, 0.35, "triangle", 0.16), 240);
+    },
   };
 
   let currentLevel = {
@@ -395,6 +482,7 @@
       const hasNext = currentLevel.number < LEVELS.length;
       ui.nextLevelBtn.classList.toggle("hidden", !hasNext);
       ui.levelCompletePanel.classList.remove("hidden");
+      AudioEngine.playLevelComplete();
       updateHud();
       return;
     }
@@ -582,6 +670,7 @@
                 duration: 0.4,
               });
               spawnSparks(grain.angle, grain.radius, "#ff9f8f", 7);
+              AudioEngine.playHopperAlarm();
               hitHopper = true;
               break;
             }
@@ -655,6 +744,7 @@
             duration: 0.45,
           });
           spawnSparks(grain.angle, grain.radius, ore.stroke, 6);
+          AudioEngine.playSeparate(ore.id);
           // Do not keep collected particle
           continue;
         } else if (grain.life > (currentLevel.number >= 2 ? 2.4 : 3.2)) {
@@ -666,6 +756,7 @@
           state.score = Math.max(0, state.score - 5);
           state.penalties = (state.penalties || 0) + 1;
           state.penaltyFlash = 0.25;
+          AudioEngine.playCollision();
         }
       }
 
@@ -1729,6 +1820,21 @@
       currentLevel.rpm = value;
       state.rpm = value;
     });
+
+    if (ui.settingMute) {
+      ui.settingMute.addEventListener("change", (event) => {
+        settings.muted = event.target.checked;
+        AudioEngine.updateVolume();
+      });
+    }
+
+    if (ui.settingVolume) {
+      ui.settingVolume.addEventListener("input", (event) => {
+        settings.volume = Number(event.target.value) / 100;
+        AudioEngine.ensure();
+        AudioEngine.updateVolume();
+      });
+    }
 
     window.addEventListener("resize", resizeCanvas);
 
