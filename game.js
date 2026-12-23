@@ -218,6 +218,7 @@
             ],
       grains,
       effects: [],
+      sparks: [],
       pointer: {
         x: LOGICAL_WIDTH / 2,
         y: LOGICAL_HEIGHT / 2,
@@ -231,6 +232,31 @@
   }
 
   let state = createInitialState();
+
+  function spawnSparks(angle, radius, color, count) {
+    if (!state.sparks) state.sparks = [];
+    const cx = LOGICAL_WIDTH / 2;
+    const cy = LOGICAL_HEIGHT / 2;
+    const sx = cx + Math.cos(angle) * radius;
+    const sy = cy + Math.sin(angle) * radius;
+    for (let i = 0; i < count; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const speed = 38 + Math.random() * 78;
+      state.sparks.push({
+        x: sx,
+        y: sy,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed - 18,
+        color,
+        life: 0,
+        duration: 0.35 + Math.random() * 0.25,
+        size: 1.8 + Math.random() * 1.6,
+      });
+    }
+    if (state.sparks.length > 90) {
+      state.sparks.splice(0, state.sparks.length - 90);
+    }
+  }
 
   function formatTimer(seconds) {
     const total = Math.max(0, Math.floor(seconds));
@@ -555,6 +581,7 @@
                 life: 0,
                 duration: 0.4,
               });
+              spawnSparks(grain.angle, grain.radius, "#ff9f8f", 7);
               hitHopper = true;
               break;
             }
@@ -627,6 +654,7 @@
             life: 0,
             duration: 0.45,
           });
+          spawnSparks(grain.angle, grain.radius, ore.stroke, 6);
           // Do not keep collected particle
           continue;
         } else if (grain.life > (currentLevel.number >= 2 ? 2.4 : 3.2)) {
@@ -671,6 +699,15 @@
       state.effects = state.effects.filter((fx) => {
         fx.life += dt;
         return fx.life < fx.duration;
+      });
+    }
+    if (state.sparks) {
+      state.sparks = state.sparks.filter((sp) => {
+        sp.life += dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += 120 * dt; // Gravity
+        return sp.life < sp.duration;
       });
     }
   }
@@ -1175,18 +1212,22 @@
       ctx.lineWidth = ring.width;
       ctx.stroke();
 
-      // Segmented active arcs rotating slowly opposite to drum
+      // Segmented active arcs rotating slowly opposite to drum with subtle glow
       const segCount = 3;
       const segAngle = Math.PI * 0.44;
       const baseRot = (idx % 2 === 0 ? -1 : 1) * state.rotorAngle * (0.12 + idx * 0.04);
+      ctx.save();
       ctx.strokeStyle = ring.accent;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
+      ctx.shadowColor = ring.accent;
+      ctx.shadowBlur = 8;
       for (let s = 0; s < segCount; s += 1) {
         const start = baseRot + (Math.PI * 2 * s) / segCount;
         ctx.beginPath();
         ctx.arc(cx, cy, ring.r, start, start + segAngle);
         ctx.stroke();
       }
+      ctx.restore();
 
       // On-canvas ore requirement label & collected count at the top of each ring
       if (state.screen === GAME_STATES.PLAYING) {
@@ -1413,7 +1454,7 @@
       }
     }
 
-    // 5. Collection burst effects on successful ore separation
+    // 5. Collection burst effects & mechanical sparks
     if (state.effects && state.effects.length > 0) {
       for (const fx of state.effects) {
         const progress = fx.life / fx.duration;
@@ -1426,6 +1467,19 @@
         ctx.beginPath();
         ctx.arc(ex, ey, 6 + progress * 16, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (state.sparks && state.sparks.length > 0) {
+      for (const sp of state.sparks) {
+        const alpha = Math.max(0, 1 - sp.life / sp.duration);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, sp.size, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
     }
