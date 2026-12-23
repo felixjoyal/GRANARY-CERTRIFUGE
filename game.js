@@ -868,6 +868,53 @@
     drawPlatform(224, 378, 512, true);
     drawPlatform(20, 462, 190, true);
     drawPlatform(750, 462, 190, true);
+
+    // Level 2+ expanded terraced grain elevator: additional silos & split lanes
+    if (currentLevel.number >= 2) {
+      // Auxiliary mid-level silos
+      drawSilo(226, 200, 38, 96, 0.72);
+      drawSilo(696, 200, 38, 96, 0.66);
+
+      // Split lane diverter steel chutes feeding the lower terrace
+      ctx.save();
+      ctx.strokeStyle = "#8a755c";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(220, 390);
+      ctx.lineTo(135, 462);
+      ctx.moveTo(740, 390);
+      ctx.lineTo(825, 462);
+      ctx.stroke();
+
+      // Secondary auxiliary pre-separator drums on left and right terraces
+      const auxPositions = [
+        [215, 315],
+        [745, 315],
+      ];
+      auxPositions.forEach(([ax, ay], i) => {
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(state.rotorAngle * (i === 0 ? -0.75 : 0.75));
+        ctx.fillStyle = "#342a20";
+        ctx.strokeStyle = "#d99b38";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = "#b58b4e";
+        ctx.lineWidth = 2;
+        for (let b = 0; b < 4; b += 1) {
+          const a = (Math.PI * b) / 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * -18, Math.sin(a) * -18);
+          ctx.lineTo(Math.cos(a) * 18, Math.sin(a) * 18);
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+      ctx.restore();
+    }
   }
 
   function drawGrainPipe(x1, y1, x2, y2, width) {
@@ -1006,6 +1053,20 @@
       { id: "grain", r: 174, width: 10, color: "rgba(224, 165, 66, 0.24)", accent: "#f0c977", label: "GRAIN" },
       { id: "fine", r: 134, width: 8, color: "rgba(159, 181, 169, 0.22)", accent: "#b8d0c3", label: "FINE" },
     ];
+
+    // Level 2+ outer auxiliary stabilizing collector ring
+    if (currentLevel.number >= 2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 236, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(217, 155, 56, 0.22)";
+      ctx.lineWidth = 4;
+      ctx.setLineDash([18, 12]);
+      ctx.lineDashOffset = -state.rotorAngle * 24;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
 
     collectorRings.forEach((ring, idx) => {
       // Base recessed track
