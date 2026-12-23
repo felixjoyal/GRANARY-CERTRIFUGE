@@ -195,11 +195,27 @@
       },
       chuteSampleTimer: 0,
       penaltyFlash: 0,
-      augerHoppers: [
-        { angle: -Math.PI * 0.5, radius: 174, arcWidth: 0.34, cycleOffset: 0, cyclePeriod: 6.5, active: false, spin: 0 },
-        { angle: Math.PI * 0.5, radius: 134, arcWidth: 0.38, cycleOffset: 3.2, cyclePeriod: 6.5, active: false, spin: 0 },
-        { angle: 0, radius: 214, arcWidth: 0.28, cycleOffset: 1.6, cyclePeriod: 7.5, active: false, spin: 0 },
-      ],
+      augerHoppers:
+        currentLevel.number === 1
+          ? [
+              { angle: -Math.PI * 0.5, radius: 174, arcWidth: 0.34, cycleOffset: 0, cyclePeriod: 6.5, duty: 0.45, moveSpeed: 0, active: false, spin: 0 },
+              { angle: Math.PI * 0.5, radius: 134, arcWidth: 0.38, cycleOffset: 3.2, cyclePeriod: 6.5, duty: 0.45, moveSpeed: 0, active: false, spin: 0 },
+              { angle: 0, radius: 214, arcWidth: 0.28, cycleOffset: 1.6, cyclePeriod: 7.5, duty: 0.4, moveSpeed: 0, active: false, spin: 0 },
+            ]
+          : currentLevel.number === 2
+          ? [
+              { angle: -Math.PI * 0.5, radius: 174, arcWidth: 0.34, cycleOffset: 0, cyclePeriod: 4.8, duty: 0.5, moveSpeed: 0.28, active: false, spin: 0 },
+              { angle: Math.PI * 0.5, radius: 134, arcWidth: 0.38, cycleOffset: 2.1, cyclePeriod: 4.2, duty: 0.48, moveSpeed: -0.34, active: false, spin: 0 },
+              { angle: 0, radius: 214, arcWidth: 0.3, cycleOffset: 1.0, cyclePeriod: 5.2, duty: 0.52, moveSpeed: 0.22, active: false, spin: 0 },
+              { angle: Math.PI, radius: 214, arcWidth: 0.3, cycleOffset: 3.6, cyclePeriod: 5.2, duty: 0.48, moveSpeed: 0.22, active: false, spin: 0 },
+            ]
+          : [
+              { angle: -Math.PI * 0.5, radius: 174, arcWidth: 0.36, cycleOffset: 0, cyclePeriod: 3.8, duty: 0.55, moveSpeed: 0.42, active: false, spin: 0 },
+              { angle: Math.PI * 0.5, radius: 134, arcWidth: 0.4, cycleOffset: 1.2, cyclePeriod: 3.4, duty: 0.52, moveSpeed: -0.48, active: false, spin: 0 },
+              { angle: 0, radius: 214, arcWidth: 0.32, cycleOffset: 0.8, cyclePeriod: 4.0, duty: 0.54, moveSpeed: 0.36, active: false, spin: 0 },
+              { angle: Math.PI, radius: 214, arcWidth: 0.32, cycleOffset: 2.6, cyclePeriod: 4.0, duty: 0.54, moveSpeed: 0.36, active: false, spin: 0 },
+              { angle: Math.PI * 0.25, radius: 174, arcWidth: 0.32, cycleOffset: 2.0, cyclePeriod: 3.6, duty: 0.5, moveSpeed: -0.3, active: false, spin: 0 },
+            ],
       grains,
       effects: [],
       pointer: {
@@ -480,8 +496,12 @@
           hopper.spin += dt * 0.8;
         } else {
           const phase = ((state.elapsed + hopper.cycleOffset) % hopper.cyclePeriod) / hopper.cyclePeriod;
-          hopper.active = phase > 0.55; // Clogged for the latter 45% of each cycle
-          hopper.spin += dt * (hopper.active ? 9.5 : 1.4);
+          const activeThreshold = 1 - (hopper.duty || 0.45);
+          hopper.active = phase > activeThreshold;
+          hopper.spin += dt * (hopper.active ? 10.5 : 1.6);
+          if (hopper.moveSpeed) {
+            hopper.angle += hopper.moveSpeed * dt;
+          }
         }
       }
     }
