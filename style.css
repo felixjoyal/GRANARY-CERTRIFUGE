@@ -456,3 +456,19 @@ button:active {
   border-color: #e05a47;
   color: #ff9f8f;
 }
+
+.results-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(20, 15, 11, 0.72);
+  border: 1px solid var(--border);
+}
+
+.rating-badge {
+  color: var(--accent-soft);
+  font-size: 1.25rem;
+}

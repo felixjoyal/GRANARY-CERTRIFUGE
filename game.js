@@ -96,6 +96,9 @@
     gameOverPanel: document.getElementById("gameOverPanel"),
     exitPanel: document.getElementById("exitPanel"),
     completeSummary: document.getElementById("completeSummary"),
+    resScore: document.getElementById("resScore"),
+    resAccuracy: document.getElementById("resAccuracy"),
+    resRating: document.getElementById("resRating"),
     gameOverSummary: document.getElementById("gameOverSummary"),
     playBtn: document.getElementById("btnPlay"),
     levelsBtn: document.getElementById("btnLevels"),
@@ -183,6 +186,7 @@
       separatedOre: 0,
       chuteStatus: "Clear",
       efficiency: 100,
+      penalties: 0,
       ringCounts: { fine: 0, grain: 0, heavy: 0 },
       penaltyFlash: 0,
       augerHoppers: [
@@ -323,7 +327,23 @@
       state.paused = true;
       ui.hudBar.classList.remove("hidden");
       ui.statusBadge.classList.add("hidden");
-      ui.completeSummary.textContent = `Score: ${Math.floor(state.score)} · Time: ${formatTimer(state.playTime)} · Level ${currentLevel.number} cleared.`;
+
+      const attempts = Math.max(1, Math.floor(state.separatedOre) + (state.penalties || 0));
+      const accuracy = Math.round((Math.floor(state.separatedOre) / attempts) * 100);
+      const rating =
+        accuracy >= 95 && state.efficiency >= 85
+          ? "S"
+          : accuracy >= 85 && state.efficiency >= 70
+          ? "A"
+          : accuracy >= 70
+          ? "B"
+          : "C";
+
+      ui.completeSummary.textContent = `Level ${currentLevel.number} cleared in ${formatTimer(state.playTime)} · Efficiency ${Math.round(state.efficiency)}%.`;
+      if (ui.resScore) ui.resScore.textContent = Math.floor(state.score).toString();
+      if (ui.resAccuracy) ui.resAccuracy.textContent = `${accuracy}%`;
+      if (ui.resRating) ui.resRating.textContent = rating;
+
       const hasNext = currentLevel.number < LEVELS.length;
       ui.nextLevelBtn.classList.toggle("hidden", !hasNext);
       ui.levelCompletePanel.classList.remove("hidden");
@@ -485,10 +505,15 @@
               grain.radius = Math.max(106, grain.radius - 18);
               grain.angularSpeed = -grain.angularSpeed * 0.9;
               grain.angle += grain.angularSpeed > 0 ? 0.14 : -0.14;
-              state.efficiency = Math.max(30, state.efficiency - 3.5);
+              state.efficiency = Math.max(0, state.efficiency - 3.5);
               state.score = Math.max(0, state.score - 10);
+              state.penalties = (state.penalties || 0) + 1;
               state.penaltyFlash = 0.35;
               state.chuteStatus = "Clogged";
+              if (state.efficiency <= 30) {
+                setGameState(GAME_STATES.GAME_OVER);
+                return;
+              }
               state.effects.push({
                 angle: grain.angle,
                 radius: grain.radius,
