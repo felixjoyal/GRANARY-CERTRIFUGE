@@ -1341,6 +1341,74 @@
     ui.resetBtn.addEventListener("click", resetGame);
     ui.menuBtn.addEventListener("click", showMenu);
 
+    // Interactive instructions guide tabs
+    const guideTopics = {
+      rotation: {
+        badge: "Controls & Alignment",
+        title: "Drum Rotation",
+        text: "Hold A/D or ArrowLeft/ArrowRight, drag on the canvas, or scroll the mouse wheel to spin the density drum smoothly up to ±90 RPM.",
+        chips: [
+          { label: "A / ← Anticlockwise", cls: "chip" },
+          { label: "D / → Clockwise", cls: "chip" },
+          { label: "Drag / Wheel", cls: "chip" },
+        ],
+      },
+      density: {
+        badge: "Ore Types",
+        title: "Ore Density",
+        text: "Mixed ores enter from the four silo intakes. Lighter ore orbits faster near the center; heavier ore drifts outward toward the outer rings.",
+        chips: [
+          { label: "● Fine Chaff (0.45)", cls: "chip chip-fine" },
+          { label: "◆ Amber Grain (0.75)", cls: "chip chip-grain" },
+          { label: "⬢ Dense Iron (1.00)", cls: "chip chip-heavy" },
+        ],
+      },
+      rings: {
+        badge: "Target Scoring",
+        title: "Collector Rings",
+        text: "Guide each ore into its color-matched rotating gate arc to earn points and raise efficiency. Unaligned ores bounce back with a penalty.",
+        chips: [
+          { label: "Inner: FINE (+10)", cls: "chip chip-fine" },
+          { label: "Mid: GRAIN (+15)", cls: "chip chip-grain" },
+          { label: "Outer: HEAVY (+25)", cls: "chip chip-heavy" },
+        ],
+      },
+      hoppers: {
+        badge: "Obstacles",
+        title: "Clogged Auger Hoppers",
+        text: "Red-highlighted hoppers activate periodically and block ore movement. Keep them clear during Level 1's safe tutorial, then avoid them once online.",
+        chips: [
+          { label: "Idle: Dark Brass (Safe)", cls: "chip" },
+          { label: "Active: Red Glow (-10 pts)", cls: "chip chip-hazard" },
+        ],
+      },
+    };
+
+    const guideBadge = document.getElementById("guideBadge");
+    const guideTitle = document.getElementById("guideTitle");
+    const guideText = document.getElementById("guideText");
+    const guideVisual = document.getElementById("guideVisual");
+    const guideDemoBtn = document.getElementById("btnGuideDemo");
+
+    document.querySelectorAll(".guide-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const data = guideTopics[tab.dataset.topic];
+        if (!data) return;
+        document.querySelectorAll(".guide-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        guideBadge.textContent = data.badge;
+        guideTitle.textContent = data.title;
+        guideText.textContent = data.text;
+        guideVisual.innerHTML = data.chips
+          .map((c) => `<span class="${c.cls}">${c.label}</span>`)
+          .join("");
+      });
+    });
+
+    if (guideDemoBtn) {
+      guideDemoBtn.addEventListener("click", () => startGame(LEVELS[0]));
+    }
+
     ui.playBtn.addEventListener("click", () => startGame(currentLevel));
     ui.levelsBtn.addEventListener("click", () => setGameState(GAME_STATES.LEVEL_SELECT));
     ui.instructionsBtn.addEventListener("click", () => {

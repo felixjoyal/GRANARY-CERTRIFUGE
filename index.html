@@ -111,15 +111,28 @@
 
       <!-- Instructions Panel -->
       <section id="instructionsPanel" class="overlay-screen hidden" aria-label="Instructions">
-        <div class="modal-card">
-          <h2>Instructions</h2>
-          <ul class="info-list">
-            <li><strong>Objective:</strong> Keep the terraced grain elevator running smoothly as silos feed the central centrifuge.</li>
-            <li><strong>Pause / Resume:</strong> Press <code>Space</code> or click <strong>Pause</strong>.</li>
-            <li><strong>Reset:</strong> Press <code>R</code> or click <strong>Reset</strong> to restart the current terrace.</li>
-            <li><strong>Navigation:</strong> Use <strong>Menu</strong> in the top bar anytime to switch levels or adjust settings.</li>
-          </ul>
+        <div class="modal-card modal-wide">
+          <h2>Interactive Instructions</h2>
+          <div class="guide-tabs" role="tablist" aria-label="Instruction topics">
+            <button class="guide-tab active" type="button" data-topic="rotation" role="tab">1. Rotation</button>
+            <button class="guide-tab" type="button" data-topic="density" role="tab">2. Ore Density</button>
+            <button class="guide-tab" type="button" data-topic="rings" role="tab">3. Collector Rings</button>
+            <button class="guide-tab" type="button" data-topic="hoppers" role="tab">4. Hoppers</button>
+          </div>
+          <div id="guideContent" class="guide-content">
+            <div class="guide-badge" id="guideBadge">Controls &amp; Alignment</div>
+            <h3 id="guideTitle">Drum Rotation</h3>
+            <p id="guideText">
+              Hold <code>A</code>/<code>D</code> or <code>ArrowLeft</code>/<code>ArrowRight</code>, drag on the canvas, or scroll the mouse wheel to spin the density drum smoothly up to &plusmn;90 RPM.
+            </p>
+            <div id="guideVisual" class="guide-visual">
+              <span class="chip">A / &larr; Anticlockwise</span>
+              <span class="chip">D / &rarr; Clockwise</span>
+              <span class="chip">Drag / Wheel</span>
+            </div>
+          </div>
           <div class="modal-actions">
+            <button id="btnGuideDemo" class="btn-primary" type="button">Launch Live Tutorial</button>
             <button class="btn-back" type="button" data-close="instructionsPanel">Back</button>
           </div>
         </div>
