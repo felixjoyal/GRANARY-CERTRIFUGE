@@ -577,23 +577,17 @@
 
     const angularVelocity = (state.rpm * Math.PI * 2) / 60;
     state.rotorAngle += angularVelocity * dt;
-    if (state.screen === GAME_STATES.PLAYING || state.screen === "playing") {
+    if (state.screen === GAME_STATES.PLAYING) {
       state.playTime += dt;
       const remaining = Math.max(0, state.totalOre - state.separatedOre);
-      if (remaining > 0) {
-        const rate = Math.max(0.5, Math.abs(state.rpm) / 12);
-        const deltaOre = Math.min(remaining, rate * dt);
-        state.separatedOre += deltaOre;
-        state.score += deltaOre * 10;
-        state.chuteStatus = remaining < state.totalOre * 0.2 ? "Active" : "Clear";
-      } else {
+      if (remaining <= 0) {
         state.chuteStatus = "Clear";
         setGameState(GAME_STATES.LEVEL_COMPLETE);
+        return;
       }
-      state.efficiency = Math.max(
-        55,
-        Math.min(100, 78 + (Math.abs(state.rpm) / MAX_RPM) * 22 + Math.sin(state.elapsed * 0.6) * 4)
-      );
+      if (state.penaltyFlash <= 0) {
+        state.chuteStatus = remaining < state.totalOre * 0.2 ? "Active" : "Clear";
+      }
     }
 
     // Silo supply mechanism: controlled continuous release with anti-accumulation throttling
