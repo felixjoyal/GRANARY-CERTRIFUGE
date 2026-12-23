@@ -11,9 +11,14 @@
   const ui = {
     hudBar: document.getElementById("hudBar"),
     levelLabel: document.getElementById("hudLevelLabel"),
-    grain: document.getElementById("statGrain"),
-    rpm: document.getElementById("statRpm"),
-    fps: document.getElementById("statFps"),
+    score: document.getElementById("statScore"),
+    timer: document.getElementById("statTimer"),
+    level: document.getElementById("statLevel"),
+    separated: document.getElementById("statSeparated"),
+    remaining: document.getElementById("statRemaining"),
+    chute: document.getElementById("statChute"),
+    efficiency: document.getElementById("statEfficiency"),
+    efficiencyFill: document.getElementById("efficiencyFill"),
     pauseBtn: document.getElementById("btnPause"),
     resetBtn: document.getElementById("btnReset"),
     menuBtn: document.getElementById("btnMenu"),
@@ -62,9 +67,14 @@
       screen: "menu",
       paused: false,
       elapsed: 0,
+      playTime: 0,
       rotorAngle: 0,
       rpm: currentLevel.rpm,
-      grainStored: 0,
+      score: 0,
+      totalOre: 80 + currentLevel.number * 20,
+      separatedOre: 0,
+      chuteStatus: "Clear",
+      efficiency: 100,
       grains,
       pointer: {
         x: LOGICAL_WIDTH / 2,
@@ -80,6 +90,13 @@
 
   let state = createInitialState();
 
+  function formatTimer(seconds) {
+    const total = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(total / 60);
+    const secs = total % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = LOGICAL_WIDTH * dpr;
@@ -88,10 +105,24 @@
   }
 
   function updateHud() {
+    const separated = Math.floor(state.separatedOre);
+    const remaining = Math.max(0, state.totalOre - separated);
+    const eff = Math.round(state.efficiency);
+
     ui.levelLabel.textContent = `Level ${currentLevel.number} · ${currentLevel.name}`;
-    ui.grain.textContent = Math.floor(state.grainStored).toString();
-    ui.rpm.textContent = state.rpm.toFixed(0);
-    ui.fps.textContent = state.fps.toString();
+    ui.score.textContent = Math.floor(state.score).toString();
+    ui.timer.textContent = formatTimer(state.playTime);
+    ui.level.textContent = currentLevel.number.toString();
+    ui.separated.textContent = separated.toString();
+    ui.remaining.textContent = remaining.toString();
+
+    ui.chute.textContent = state.chuteStatus;
+    ui.chute.classList.toggle("status-clear", state.chuteStatus === "Clear");
+    ui.chute.classList.toggle("status-busy", state.chuteStatus !== "Clear");
+
+    ui.efficiency.textContent = `${eff}%`;
+    ui.efficiencyFill.style.width = `${eff}%`;
+
     ui.pauseBtn.textContent = state.paused ? "Resume" : "Pause";
     ui.statusBadge.textContent = state.paused
       ? "Paused · Press Space or Resume to continue"
@@ -150,7 +181,21 @@
     const angularVelocity = (state.rpm * Math.PI * 2) / 60;
     state.rotorAngle += angularVelocity * dt;
     if (state.screen === "playing") {
-      state.grainStored += (state.rpm / 12) * dt;
+      state.playTime += dt;
+      const remaining = Math.max(0, state.totalOre - state.separatedOre);
+      if (remaining > 0) {
+        const rate = state.rpm / 12;
+        const deltaOre = Math.min(remaining, rate * dt);
+        state.separatedOre += deltaOre;
+        state.score += deltaOre * 10;
+        state.chuteStatus = remaining < state.totalOre * 0.2 ? "Active" : "Clear";
+      } else {
+        state.chuteStatus = "Clear";
+      }
+      state.efficiency = Math.max(
+        55,
+        Math.min(100, 82 + Math.sin(state.elapsed * 0.6) * 8 + (state.rpm - 24) * 0.35)
+      );
     }
 
     for (const grain of state.grains) {
