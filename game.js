@@ -185,6 +185,11 @@
       efficiency: 100,
       ringCounts: { fine: 0, grain: 0, heavy: 0 },
       penaltyFlash: 0,
+      augerHoppers: [
+        { angle: -Math.PI * 0.5, radius: 174, arcWidth: 0.34, cycleOffset: 0, cyclePeriod: 6.5, active: false, spin: 0 },
+        { angle: Math.PI * 0.5, radius: 134, arcWidth: 0.38, cycleOffset: 3.2, cyclePeriod: 6.5, active: false, spin: 0 },
+        { angle: 0, radius: 214, arcWidth: 0.28, cycleOffset: 1.6, cyclePeriod: 7.5, active: false, spin: 0 },
+      ],
       grains,
       effects: [],
       pointer: {
@@ -439,6 +444,17 @@
       state.supplyRate = 0;
     }
 
+    // Update clogged auger hoppers (periodically activate to block ore movement)
+    let anyHopperClogged = false;
+    if (state.augerHoppers) {
+      for (const hopper of state.augerHoppers) {
+        const phase = ((state.elapsed + hopper.cycleOffset) % hopper.cyclePeriod) / hopper.cyclePeriod;
+        hopper.active = phase > 0.55; // Clogged for the latter 45% of each cycle
+        hopper.spin += dt * (hopper.active ? 9.5 : 1.4);
+        if (hopper.active) anyHopperClogged = true;
+      }
+    }
+
     const activeGrains = [];
     for (const grain of state.grains) {
       grain.life += dt;
@@ -448,6 +464,43 @@
       // Angular physics driven by drum rotation and ore density
       grain.angle += (angularVelocity * 0.42 * densityFactor + grain.angularSpeed) * dt;
       grain.rotation += dt * (1.2 + densityFactor);
+
+      // Collision check against active clogged auger hoppers
+      let hitHopper = false;
+      if (state.screen === GAME_STATES.PLAYING && state.augerHoppers) {
+        for (const hopper of state.augerHoppers) {
+          if (!hopper.active) continue;
+          const radialDist = Math.abs(grain.radius - hopper.radius);
+          if (radialDist < 16) {
+            let angleDiff = Math.abs(
+              ((grain.angle - hopper.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI
+            );
+            if (angleDiff < hopper.arcWidth * 0.5) {
+              // Bounce ore away and apply clogged hopper penalty
+              grain.radius = Math.max(106, grain.radius - 18);
+              grain.angularSpeed = -grain.angularSpeed * 0.9;
+              grain.angle += grain.angularSpeed > 0 ? 0.14 : -0.14;
+              state.efficiency = Math.max(30, state.efficiency - 3.5);
+              state.score = Math.max(0, state.score - 10);
+              state.penaltyFlash = 0.35;
+              state.chuteStatus = "Clogged";
+              state.effects.push({
+                angle: grain.angle,
+                radius: grain.radius,
+                color: "#e05a47",
+                life: 0,
+                duration: 0.4,
+              });
+              hitHopper = true;
+              break;
+            }
+          }
+        }
+      }
+      if (hitHopper) {
+        activeGrains.push(grain);
+        continue;
+      }
 
       // Radial centrifugal drift toward the ore's target collector ring
       const diff = grain.targetRadius - grain.radius;
@@ -1128,6 +1181,56 @@
       ctx.fill();
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 4.5. Animated clogged auger hopper obstacles
+    if (state.augerHoppers) {
+      for (const hopper of state.augerHoppers) {
+        const hx = cx + Math.cos(hopper.angle) * hopper.radius;
+        const hy = cy + Math.sin(hopper.angle) * hopper.radius;
+
+        // Hazard zone arc when clogged
+        if (hopper.active) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(224, 90, 71, 0.55)";
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.arc(
+            cx,
+            cy,
+            hopper.radius,
+            hopper.angle - hopper.arcWidth * 0.5,
+            hopper.angle + hopper.arcWidth * 0.5
+          );
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Hopper housing & spinning auger blades
+        ctx.save();
+        ctx.translate(hx, hy);
+
+        ctx.fillStyle = hopper.active ? "#4a1f1a" : "#2e261f";
+        ctx.strokeStyle = hopper.active ? "#e05a47" : "#8a755c";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Rotating auger vanes
+        ctx.rotate(hopper.spin);
+        ctx.strokeStyle = hopper.active ? "#ff9f8f" : "#b5a48a";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(8, 0);
+        ctx.moveTo(0, -8);
+        ctx.lineTo(0, 8);
+        ctx.stroke();
+
+        ctx.restore();
+      }
     }
 
     // 5. Collection burst effects on successful ore separation
