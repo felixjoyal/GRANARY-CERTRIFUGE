@@ -444,14 +444,19 @@
       state.supplyRate = 0;
     }
 
-    // Update clogged auger hoppers (periodically activate to block ore movement)
-    let anyHopperClogged = false;
+    // Update clogged auger hoppers (disabled during Level 1 initial tutorial section)
+    const inTutorialSafePhase =
+      currentLevel.number === 1 && state.separatedOre < state.totalOre * 0.6;
     if (state.augerHoppers) {
       for (const hopper of state.augerHoppers) {
-        const phase = ((state.elapsed + hopper.cycleOffset) % hopper.cyclePeriod) / hopper.cyclePeriod;
-        hopper.active = phase > 0.55; // Clogged for the latter 45% of each cycle
-        hopper.spin += dt * (hopper.active ? 9.5 : 1.4);
-        if (hopper.active) anyHopperClogged = true;
+        if (inTutorialSafePhase) {
+          hopper.active = false;
+          hopper.spin += dt * 0.8;
+        } else {
+          const phase = ((state.elapsed + hopper.cycleOffset) % hopper.cyclePeriod) / hopper.cyclePeriod;
+          hopper.active = phase > 0.55; // Clogged for the latter 45% of each cycle
+          hopper.spin += dt * (hopper.active ? 9.5 : 1.4);
+        }
       }
     }
 
@@ -1258,6 +1263,33 @@
       ctx.beginPath();
       ctx.arc(state.pointer.x, state.pointer.y, 12, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // Controlled Level 1 tutorial banner
+    if (state.screen === GAME_STATES.PLAYING && currentLevel.number === 1) {
+      let tip = "";
+      if (state.separatedOre < 8) {
+        tip = "Tutorial 1/3 · Rotate the drum with A/D, Arrow keys, or Drag";
+      } else if (state.separatedOre < state.totalOre * 0.6) {
+        tip = "Tutorial 2/3 · Match FINE (inner), GRAIN (mid), and HEAVY (outer) rings";
+      } else {
+        tip = "Tutorial 3/3 · Auger hoppers online! Watch for red clogged zones";
+      }
+      ctx.save();
+      ctx.fillStyle = "rgba(24, 18, 13, 0.84)";
+      ctx.strokeStyle = "rgba(240, 201, 119, 0.55)";
+      ctx.lineWidth = 1.2;
+      const bw = 460;
+      const bx = (LOGICAL_WIDTH - bw) / 2;
+      const by = 14;
+      ctx.fillRect(bx, by, bw, 28);
+      ctx.strokeRect(bx, by, bw, 28);
+      ctx.fillStyle = "#f0c977";
+      ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tip, LOGICAL_WIDTH / 2, by + 14.5);
+      ctx.restore();
     }
 
     if (state.paused) {
