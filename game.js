@@ -4,6 +4,9 @@
   const LOGICAL_WIDTH = 960;
   const LOGICAL_HEIGHT = 540;
   const MAX_DELTA_SECONDS = 0.05;
+  const MAX_RPM = 90;
+  const DRUM_ACCEL_RPM = 110;
+  const DRUM_DAMPING = 2.8;
 
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
@@ -76,6 +79,13 @@
     number: 1,
     name: "Intake Terrace",
     rpm: 24,
+  };
+
+  let input = {
+    rotateLeft: false,
+    rotateRight: false,
+    dragging: false,
+    lastDragAngle: 0,
   };
 
   function createInitialState() {
@@ -155,7 +165,7 @@
     ui.pauseBtn.textContent = state.paused ? "Resume" : "Pause";
     ui.statusBadge.textContent = state.paused
       ? "Paused · Press Space or Resume to continue"
-      : "Running · Press Space to pause, R to reset";
+      : "A/D or Arrows or Drag drum to spin · Space: Pause · R: Reset";
   }
 
   function hideAllOverlays() {
@@ -289,13 +299,28 @@
     }
 
     state.elapsed += dt;
+
+    if (state.screen === GAME_STATES.PLAYING) {
+      // Player-controlled smooth rotation with acceleration, inertia & speed limits
+      if (input.rotateRight && !input.rotateLeft) {
+        state.rpm += DRUM_ACCEL_RPM * dt;
+      } else if (input.rotateLeft && !input.rotateRight) {
+        state.rpm -= DRUM_ACCEL_RPM * dt;
+      } else if (!input.dragging) {
+        // Gently settle toward the level's idle base spin when no key is held
+        const targetRpm = currentLevel.rpm || settings.baseRpm;
+        state.rpm += (targetRpm - state.rpm) * Math.min(1, DRUM_DAMPING * dt);
+      }
+      state.rpm = Math.max(-MAX_RPM, Math.min(MAX_RPM, state.rpm));
+    }
+
     const angularVelocity = (state.rpm * Math.PI * 2) / 60;
     state.rotorAngle += angularVelocity * dt;
     if (state.screen === GAME_STATES.PLAYING || state.screen === "playing") {
       state.playTime += dt;
       const remaining = Math.max(0, state.totalOre - state.separatedOre);
       if (remaining > 0) {
-        const rate = state.rpm / 12;
+        const rate = Math.max(0.5, Math.abs(state.rpm) / 12);
         const deltaOre = Math.min(remaining, rate * dt);
         state.separatedOre += deltaOre;
         state.score += deltaOre * 10;
@@ -306,7 +331,7 @@
       }
       state.efficiency = Math.max(
         55,
-        Math.min(100, 82 + Math.sin(state.elapsed * 0.6) * 8 + (state.rpm - 24) * 0.35)
+        Math.min(100, 78 + (Math.abs(state.rpm) / MAX_RPM) * 22 + Math.sin(state.elapsed * 0.6) * 4)
       );
     }
 
@@ -989,6 +1014,20 @@
 
     window.addEventListener("resize", resizeCanvas);
 
+    function getPointerCanvasPos(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH,
+        y: ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT,
+      };
+    }
+
+    function normalizeAngleDelta(delta) {
+      while (delta > Math.PI) delta -= Math.PI * 2;
+      while (delta < -Math.PI) delta += Math.PI * 2;
+      return delta;
+    }
+
     window.addEventListener("keydown", (event) => {
       if (event.code === "Space") {
         if (state.screen === GAME_STATES.PLAYING || state.screen === GAME_STATES.PAUSED) {
@@ -997,19 +1036,67 @@
         }
       } else if (event.key === "r" || event.key === "R") {
         resetGame();
+      } else if (event.code === "ArrowLeft" || event.key === "a" || event.key === "A") {
+        input.rotateLeft = true;
+      } else if (event.code === "ArrowRight" || event.key === "d" || event.key === "D") {
+        input.rotateRight = true;
       }
     });
 
+    window.addEventListener("keyup", (event) => {
+      if (event.code === "ArrowLeft" || event.key === "a" || event.key === "A") {
+        input.rotateLeft = false;
+      } else if (event.code === "ArrowRight" || event.key === "d" || event.key === "D") {
+        input.rotateRight = false;
+      }
+    });
+
+    canvas.addEventListener("pointerdown", (event) => {
+      if (state.screen !== GAME_STATES.PLAYING) return;
+      const pos = getPointerCanvasPos(event);
+      input.dragging = true;
+      input.lastDragAngle = Math.atan2(pos.y - LOGICAL_HEIGHT / 2, pos.x - LOGICAL_WIDTH / 2);
+      canvas.setPointerCapture(event.pointerId);
+    });
+
     canvas.addEventListener("pointermove", (event) => {
-      const rect = canvas.getBoundingClientRect();
-      state.pointer.x = ((event.clientX - rect.left) / rect.width) * LOGICAL_WIDTH;
-      state.pointer.y = ((event.clientY - rect.top) / rect.height) * LOGICAL_HEIGHT;
+      const pos = getPointerCanvasPos(event);
+      state.pointer.x = pos.x;
+      state.pointer.y = pos.y;
       state.pointer.active = true;
+
+      if (input.dragging && state.screen === GAME_STATES.PLAYING) {
+        const currentAngle = Math.atan2(pos.y - LOGICAL_HEIGHT / 2, pos.x - LOGICAL_WIDTH / 2);
+        const delta = normalizeAngleDelta(currentAngle - input.lastDragAngle);
+        state.rotorAngle += delta;
+        // Convert drag motion into smooth angular velocity clamped to speed limits
+        state.rpm = Math.max(-MAX_RPM, Math.min(MAX_RPM, delta * 360));
+        input.lastDragAngle = currentAngle;
+      }
+    });
+
+    canvas.addEventListener("pointerup", () => {
+      input.dragging = false;
+    });
+
+    canvas.addEventListener("pointercancel", () => {
+      input.dragging = false;
     });
 
     canvas.addEventListener("pointerleave", () => {
       state.pointer.active = false;
     });
+
+    canvas.addEventListener(
+      "wheel",
+      (event) => {
+        if (state.screen !== GAME_STATES.PLAYING) return;
+        event.preventDefault();
+        const impulse = event.deltaY > 0 ? 12 : -12;
+        state.rpm = Math.max(-MAX_RPM, Math.min(MAX_RPM, state.rpm + impulse));
+      },
+      { passive: false }
+    );
   }
 
   function init() {
