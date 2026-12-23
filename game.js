@@ -707,65 +707,162 @@
   function drawCentrifuge() {
     const cx = LOGICAL_WIDTH / 2;
     const cy = LOGICAL_HEIGHT / 2;
+    const t = state.elapsed;
 
-    // Outer casing rings
-    const ringRadii = [212, 180, 136, 92];
-    ringRadii.forEach((radius, index) => {
+    // 1. Outer collector rings (segmented density sorting zones)
+    const collectorRings = [
+      { r: 214, width: 12, color: "rgba(217, 155, 56, 0.24)", accent: "#d99b38", label: "HEAVY" },
+      { r: 174, width: 10, color: "rgba(196, 168, 122, 0.2)", accent: "#d9b97e", label: "GRAIN" },
+      { r: 134, width: 8, color: "rgba(138, 160, 148, 0.18)", accent: "#9fb5a9", label: "FINE" },
+    ];
+
+    collectorRings.forEach((ring, idx) => {
+      // Base recessed track
       ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.strokeStyle =
-        index === 0 ? "rgba(217, 155, 56, 0.45)" : "rgba(181, 164, 138, 0.2)";
-      ctx.lineWidth = index === 0 ? 4 : 2;
+      ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(24, 18, 13, 0.72)";
+      ctx.lineWidth = ring.width + 4;
       ctx.stroke();
+
+      // Colored collector channel
+      ctx.beginPath();
+      ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+      ctx.strokeStyle = ring.color;
+      ctx.lineWidth = ring.width;
+      ctx.stroke();
+
+      // Segmented active arcs rotating slowly opposite to drum
+      const segCount = 3;
+      const segAngle = Math.PI * 0.42;
+      const baseRot = (idx % 2 === 0 ? -1 : 1) * state.rotorAngle * (0.12 + idx * 0.04);
+      ctx.strokeStyle = ring.accent;
+      ctx.lineWidth = 2.5;
+      for (let s = 0; s < segCount; s += 1) {
+        const start = baseRot + (Math.PI * 2 * s) / segCount;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring.r, start, start + segAngle);
+        ctx.stroke();
+      }
     });
 
-    // Rotating spokes and chambers
+    // 2. Multiple ore entry points (4 flanged intake hoppers around the drum)
+    const entryPoints = [
+      { angle: -Math.PI * 0.78, dist: 214 }, // Upper-left main silo feed
+      { angle: -Math.PI * 0.22, dist: 214 }, // Upper-right main silo feed
+      { angle: Math.PI * 0.84, dist: 214 },  // Lower-left conveyor feed
+      { angle: Math.PI * 0.16, dist: 214 },  // Lower-right conveyor feed
+    ];
+
+    entryPoints.forEach((entry, idx) => {
+      const ex = cx + Math.cos(entry.angle) * entry.dist;
+      const ey = cy + Math.sin(entry.angle) * entry.dist;
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate(entry.angle + Math.PI);
+
+      // Intake nozzle funnel
+      ctx.fillStyle = "#4d3f31";
+      ctx.strokeStyle = "#d99b38";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-12, -11);
+      ctx.lineTo(14, -7);
+      ctx.lineTo(14, 7);
+      ctx.lineTo(-12, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated ore feed pulse inside nozzle
+      const pulse = (t * 2.2 + idx * 0.45) % 1;
+      const px = -8 + pulse * 18;
+      ctx.fillStyle = "#f0c977";
+      ctx.beginPath();
+      ctx.arc(px, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    });
+
+    // 3. Central rotating density drum
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(state.rotorAngle);
 
+    // Outer drum casing
+    const drumR = 98;
+    const drumGrad = ctx.createRadialGradient(-16, -16, 12, 0, 0, drumR);
+    drumGrad.addColorStop(0, "#63513e");
+    drumGrad.addColorStop(0.6, "#3a2e22");
+    drumGrad.addColorStop(1, "#221a13");
+    ctx.fillStyle = drumGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, drumR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#d99b38";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Inner density baffle vanes & spoke chambers
     const spokeCount = 6;
     for (let i = 0; i < spokeCount; i += 1) {
       const angle = (Math.PI * 2 * i) / spokeCount;
       ctx.save();
       ctx.rotate(angle);
 
-      // Spoke arm
-      ctx.strokeStyle = "#8a6230";
-      ctx.lineWidth = 6;
+      // Curved density baffle
+      ctx.strokeStyle = "#b58b4e";
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.moveTo(28, 0);
-      ctx.lineTo(206, 0);
+      ctx.moveTo(34, 0);
+      ctx.quadraticCurveTo(64, 18, 92, 6);
       ctx.stroke();
 
-      // Chamber pod
+      // Outer sorting arm extending to collector ring
+      ctx.strokeStyle = "#7a582b";
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(96, 0);
+      ctx.lineTo(198, 0);
+      ctx.stroke();
+
+      // Collector pod scoop
       ctx.fillStyle = "#3a2d1f";
       ctx.strokeStyle = "#d99b38";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(198, 0, 14, 0, Math.PI * 2);
+      ctx.arc(198, 0, 12, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       ctx.restore();
     }
 
-    // Center hub
+    // Center turbine hub
     const hubGrad = ctx.createRadialGradient(-8, -8, 4, 0, 0, 42);
     hubGrad.addColorStop(0, "#f0c977");
     hubGrad.addColorStop(0.55, "#b77c26");
     hubGrad.addColorStop(1, "#5c3c13");
     ctx.fillStyle = hubGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, 40, 0, Math.PI * 2);
+    ctx.arc(0, 0, 38, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#2b1d0d";
     ctx.lineWidth = 3;
     ctx.stroke();
 
+    // Rivet dots around drum rim
+    ctx.fillStyle = "#e8c47a";
+    for (let r = 0; r < 12; r += 1) {
+      const ra = (Math.PI * 2 * r) / 12;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ra) * (drumR - 8), Math.sin(ra) * (drumR - 8), 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.restore();
 
-    // Orbiting grain particles
+    // 4. Orbiting grain / ore particles sorted across collector rings
     for (const grain of state.grains) {
       const gx = cx + Math.cos(grain.angle) * grain.radius;
       const gy = cy + Math.sin(grain.angle) * grain.radius;
