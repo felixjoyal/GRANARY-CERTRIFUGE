@@ -179,6 +179,8 @@
       separatedOre: 0,
       chuteStatus: "Clear",
       efficiency: 100,
+      ringCounts: { fine: 0, grain: 0, heavy: 0 },
+      penaltyFlash: 0,
       grains,
       effects: [],
       pointer: {
@@ -454,6 +456,9 @@
             state.separatedOre = Math.min(state.totalOre, state.separatedOre + 1);
             state.score += ore.points;
             state.efficiency = Math.min(100, state.efficiency + 1.5);
+            if (state.ringCounts && state.ringCounts[ore.id] !== undefined) {
+              state.ringCounts[ore.id] += 1;
+            }
           }
           state.effects.push({
             angle: grain.angle,
@@ -465,11 +470,13 @@
           // Do not keep collected particle
           continue;
         } else if (grain.life > 3.2) {
-          // Slight deflection bounce if unaligned too long
+          // Incorrect placement penalty: reduce efficiency and apply small score penalty
           grain.radius -= 12;
           grain.angularSpeed = -grain.angularSpeed * 0.8;
           grain.life = 1.2;
-          state.efficiency = Math.max(40, state.efficiency - 0.6);
+          state.efficiency = Math.max(35, state.efficiency - 2.0);
+          state.score = Math.max(0, state.score - 5);
+          state.penaltyFlash = 0.25;
         }
       }
 
@@ -477,7 +484,10 @@
     }
     state.grains = activeGrains;
 
-    // Update collection burst effects
+    // Update collection burst effects and penalty flash
+    if (state.penaltyFlash > 0) {
+      state.penaltyFlash = Math.max(0, state.penaltyFlash - dt);
+    }
     if (state.effects) {
       state.effects = state.effects.filter((fx) => {
         fx.life += dt;
@@ -882,16 +892,19 @@
 
     // 1. Outer collector rings (segmented density sorting zones)
     const collectorRings = [
-      { r: 214, width: 12, color: "rgba(217, 155, 56, 0.24)", accent: "#d99b38", label: "HEAVY" },
-      { r: 174, width: 10, color: "rgba(196, 168, 122, 0.2)", accent: "#d9b97e", label: "GRAIN" },
-      { r: 134, width: 8, color: "rgba(138, 160, 148, 0.18)", accent: "#9fb5a9", label: "FINE" },
+      { id: "heavy", r: 214, width: 12, color: "rgba(201, 104, 67, 0.28)", accent: "#e07b55", label: "HEAVY" },
+      { id: "grain", r: 174, width: 10, color: "rgba(224, 165, 66, 0.24)", accent: "#f0c977", label: "GRAIN" },
+      { id: "fine", r: 134, width: 8, color: "rgba(159, 181, 169, 0.22)", accent: "#b8d0c3", label: "FINE" },
     ];
 
     collectorRings.forEach((ring, idx) => {
       // Base recessed track
       ctx.beginPath();
       ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(24, 18, 13, 0.72)";
+      ctx.strokeStyle =
+        state.penaltyFlash > 0
+          ? `rgba(210, 72, 60, ${0.45 * (state.penaltyFlash / 0.25)})`
+          : "rgba(24, 18, 13, 0.72)";
       ctx.lineWidth = ring.width + 4;
       ctx.stroke();
 
@@ -904,7 +917,7 @@
 
       // Segmented active arcs rotating slowly opposite to drum
       const segCount = 3;
-      const segAngle = Math.PI * 0.42;
+      const segAngle = Math.PI * 0.44;
       const baseRot = (idx % 2 === 0 ? -1 : 1) * state.rotorAngle * (0.12 + idx * 0.04);
       ctx.strokeStyle = ring.accent;
       ctx.lineWidth = 2.5;
@@ -913,6 +926,25 @@
         ctx.beginPath();
         ctx.arc(cx, cy, ring.r, start, start + segAngle);
         ctx.stroke();
+      }
+
+      // On-canvas ore requirement label & collected count at the top of each ring
+      if (state.screen === GAME_STATES.PLAYING) {
+        const count = (state.ringCounts && state.ringCounts[ring.id]) || 0;
+        ctx.save();
+        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const labelText = `${ring.label} · ${count}`;
+        const ly = cy - ring.r;
+        ctx.fillStyle = "rgba(20, 15, 11, 0.85)";
+        ctx.fillRect(cx - 32, ly - 8, 64, 16);
+        ctx.strokeStyle = ring.accent;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - 32, ly - 8, 64, 16);
+        ctx.fillStyle = ring.accent;
+        ctx.fillText(labelText, cx, ly + 0.5);
+        ctx.restore();
       }
     });
 
