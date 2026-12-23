@@ -9,12 +9,39 @@
   const ctx = canvas.getContext("2d");
 
   const ui = {
+    hudBar: document.getElementById("hudBar"),
+    levelLabel: document.getElementById("hudLevelLabel"),
     grain: document.getElementById("statGrain"),
     rpm: document.getElementById("statRpm"),
     fps: document.getElementById("statFps"),
     pauseBtn: document.getElementById("btnPause"),
     resetBtn: document.getElementById("btnReset"),
+    menuBtn: document.getElementById("btnMenu"),
     statusBadge: document.getElementById("statusBadge"),
+    mainMenu: document.getElementById("mainMenu"),
+    levelPanel: document.getElementById("levelPanel"),
+    instructionsPanel: document.getElementById("instructionsPanel"),
+    settingsPanel: document.getElementById("settingsPanel"),
+    exitPanel: document.getElementById("exitPanel"),
+    playBtn: document.getElementById("btnPlay"),
+    levelsBtn: document.getElementById("btnLevels"),
+    instructionsBtn: document.getElementById("btnInstructions"),
+    settingsBtn: document.getElementById("btnSettings"),
+    exitBtn: document.getElementById("btnExit"),
+    returnMenuBtn: document.getElementById("btnReturnMenu"),
+    settingParticles: document.getElementById("settingParticles"),
+    settingSpeed: document.getElementById("settingSpeed"),
+  };
+
+  let settings = {
+    particles: true,
+    baseRpm: 24,
+  };
+
+  let currentLevel = {
+    number: 1,
+    name: "Intake Terrace",
+    rpm: 24,
   };
 
   function createInitialState() {
@@ -32,10 +59,11 @@
     }
 
     return {
+      screen: "menu",
       paused: false,
       elapsed: 0,
       rotorAngle: 0,
-      rpm: 24,
+      rpm: currentLevel.rpm,
       grainStored: 0,
       grains,
       pointer: {
@@ -60,6 +88,7 @@
   }
 
   function updateHud() {
+    ui.levelLabel.textContent = `Level ${currentLevel.number} · ${currentLevel.name}`;
     ui.grain.textContent = Math.floor(state.grainStored).toString();
     ui.rpm.textContent = state.rpm.toFixed(0);
     ui.fps.textContent = state.fps.toString();
@@ -69,23 +98,60 @@
       : "Running · Press Space to pause, R to reset";
   }
 
+  function hideAllOverlays() {
+    ui.mainMenu.classList.add("hidden");
+    ui.levelPanel.classList.add("hidden");
+    ui.instructionsPanel.classList.add("hidden");
+    ui.settingsPanel.classList.add("hidden");
+    ui.exitPanel.classList.add("hidden");
+  }
+
+  function showMenu() {
+    state.screen = "menu";
+    state.paused = false;
+    ui.hudBar.classList.add("hidden");
+    ui.statusBadge.classList.add("hidden");
+    hideAllOverlays();
+    ui.mainMenu.classList.remove("hidden");
+    updateHud();
+  }
+
+  function startGame(level) {
+    if (level) {
+      currentLevel = level;
+    }
+    state = createInitialState();
+    state.screen = "playing";
+    state.rpm = currentLevel.rpm || settings.baseRpm;
+    hideAllOverlays();
+    ui.hudBar.classList.remove("hidden");
+    ui.statusBadge.classList.remove("hidden");
+    updateHud();
+  }
+
   function togglePause() {
+    if (state.screen !== "playing") return;
     state.paused = !state.paused;
     updateHud();
   }
 
   function resetGame() {
+    if (state.screen !== "playing") return;
     state = createInitialState();
+    state.screen = "playing";
+    state.rpm = currentLevel.rpm || settings.baseRpm;
     updateHud();
   }
 
   function update(dt) {
-    if (state.paused) return;
+    if (state.screen === "playing" && state.paused) return;
 
     state.elapsed += dt;
     const angularVelocity = (state.rpm * Math.PI * 2) / 60;
     state.rotorAngle += angularVelocity * dt;
-    state.grainStored += (state.rpm / 12) * dt;
+    if (state.screen === "playing") {
+      state.grainStored += (state.rpm / 12) * dt;
+    }
 
     for (const grain of state.grains) {
       grain.angle += (angularVelocity * 0.45 + grain.speed) * dt;
@@ -462,6 +528,7 @@
   }
 
   function drawDustMotes() {
+    if (!settings.particles) return;
     const t = state.elapsed;
     ctx.fillStyle = "rgba(240, 201, 119, 0.25)";
     for (let i = 0; i < 18; i += 1) {
@@ -608,10 +675,56 @@
   function bindEvents() {
     ui.pauseBtn.addEventListener("click", togglePause);
     ui.resetBtn.addEventListener("click", resetGame);
+    ui.menuBtn.addEventListener("click", showMenu);
+
+    ui.playBtn.addEventListener("click", () => startGame(currentLevel));
+    ui.levelsBtn.addEventListener("click", () => {
+      hideAllOverlays();
+      ui.levelPanel.classList.remove("hidden");
+    });
+    ui.instructionsBtn.addEventListener("click", () => {
+      hideAllOverlays();
+      ui.instructionsPanel.classList.remove("hidden");
+    });
+    ui.settingsBtn.addEventListener("click", () => {
+      hideAllOverlays();
+      ui.settingsPanel.classList.remove("hidden");
+    });
+    ui.exitBtn.addEventListener("click", () => {
+      hideAllOverlays();
+      ui.exitPanel.classList.remove("hidden");
+    });
+    ui.returnMenuBtn.addEventListener("click", showMenu);
+
+    document.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", showMenu);
+    });
+
+    document.querySelectorAll(".level-tile").forEach((tile) => {
+      tile.addEventListener("click", () => {
+        startGame({
+          number: Number(tile.dataset.level),
+          name: tile.dataset.name,
+          rpm: Number(tile.dataset.rpm),
+        });
+      });
+    });
+
+    ui.settingParticles.addEventListener("change", (event) => {
+      settings.particles = event.target.checked;
+    });
+
+    ui.settingSpeed.addEventListener("input", (event) => {
+      const value = Number(event.target.value);
+      settings.baseRpm = value;
+      currentLevel.rpm = value;
+      state.rpm = value;
+    });
 
     window.addEventListener("resize", resizeCanvas);
 
     window.addEventListener("keydown", (event) => {
+      if (state.screen !== "playing") return;
       if (event.code === "Space") {
         event.preventDefault();
         togglePause();

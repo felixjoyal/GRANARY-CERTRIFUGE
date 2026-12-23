@@ -8,10 +8,10 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="hud-bar">
+    <header id="hudBar" class="hud-bar hidden">
       <div class="brand">
         <h1>Granary Centrifuge</h1>
-        <span class="subtitle">2D Strategy Prototype</span>
+        <span id="hudLevelLabel" class="subtitle">Level 1 &middot; Intake Terrace</span>
       </div>
       <div class="stats">
         <div class="stat">
@@ -30,12 +30,106 @@
       <div class="controls">
         <button id="btnPause" type="button">Pause</button>
         <button id="btnReset" type="button">Reset</button>
+        <button id="btnMenu" type="button">Menu</button>
       </div>
     </header>
 
     <main class="canvas-wrap">
       <canvas id="gameCanvas" width="960" height="540" aria-label="Granary Centrifuge game canvas"></canvas>
-      <div id="statusBadge" class="status-badge">Running &middot; Press Space to pause, R to reset</div>
+
+      <div id="statusBadge" class="status-badge hidden">Running &middot; Press Space to pause, R to reset</div>
+
+      <!-- Main Menu Overlay -->
+      <section id="mainMenu" class="overlay-screen" aria-label="Main Menu">
+        <div class="menu-card">
+          <div class="menu-emblem" aria-hidden="true"></div>
+          <h1 class="menu-title">Granary Centrifuge</h1>
+          <p class="menu-tagline">Industrial Grain Sorting &amp; Separation Strategy</p>
+
+          <nav class="menu-buttons" aria-label="Main navigation">
+            <button id="btnPlay" class="btn-primary" type="button">Play</button>
+            <button id="btnLevels" type="button">Level Selection</button>
+            <button id="btnInstructions" type="button">Instructions</button>
+            <button id="btnSettings" type="button">Settings</button>
+            <button id="btnExit" class="btn-muted" type="button">Exit</button>
+          </nav>
+        </div>
+      </section>
+
+      <!-- Level Selection Panel -->
+      <section id="levelPanel" class="overlay-screen hidden" aria-label="Level Selection">
+        <div class="modal-card">
+          <h2>Level Selection</h2>
+          <p class="modal-subtitle">Choose a grain elevator terrace to begin.</p>
+          <div class="level-grid">
+            <button class="level-tile" type="button" data-level="1" data-rpm="24" data-name="Intake Terrace">
+              <span class="level-num">01</span>
+              <span class="level-name">Intake Terrace</span>
+              <span class="level-meta">24 RPM &middot; Standard</span>
+            </button>
+            <button class="level-tile" type="button" data-level="2" data-rpm="34" data-name="Separator Deck">
+              <span class="level-num">02</span>
+              <span class="level-name">Separator Deck</span>
+              <span class="level-meta">34 RPM &middot; Elevated</span>
+            </button>
+            <button class="level-tile" type="button" data-level="3" data-rpm="46" data-name="High Silo Crown">
+              <span class="level-num">03</span>
+              <span class="level-name">High Silo Crown</span>
+              <span class="level-meta">46 RPM &middot; Rapid</span>
+            </button>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-back" type="button" data-close="levelPanel">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Instructions Panel -->
+      <section id="instructionsPanel" class="overlay-screen hidden" aria-label="Instructions">
+        <div class="modal-card">
+          <h2>Instructions</h2>
+          <ul class="info-list">
+            <li><strong>Objective:</strong> Keep the terraced grain elevator running smoothly as silos feed the central centrifuge.</li>
+            <li><strong>Pause / Resume:</strong> Press <code>Space</code> or click <strong>Pause</strong>.</li>
+            <li><strong>Reset:</strong> Press <code>R</code> or click <strong>Reset</strong> to restart the current terrace.</li>
+            <li><strong>Navigation:</strong> Use <strong>Menu</strong> in the top bar anytime to switch levels or adjust settings.</li>
+          </ul>
+          <div class="modal-actions">
+            <button class="btn-back" type="button" data-close="instructionsPanel">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Panel -->
+      <section id="settingsPanel" class="overlay-screen hidden" aria-label="Settings">
+        <div class="modal-card">
+          <h2>Settings</h2>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Background Particles</span>
+              <input id="settingParticles" type="checkbox" checked />
+            </label>
+            <label class="setting-row">
+              <span>Base Centrifuge Speed</span>
+              <input id="settingSpeed" type="range" min="12" max="60" value="24" />
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-back" type="button" data-close="settingsPanel">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Exit Panel -->
+      <section id="exitPanel" class="overlay-screen hidden" aria-label="Exit">
+        <div class="modal-card">
+          <h2>Thanks for Playing</h2>
+          <p class="modal-subtitle">You can safely close this browser tab, or return to the main menu.</p>
+          <div class="modal-actions">
+            <button id="btnReturnMenu" class="btn-primary" type="button">Return to Menu</button>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 

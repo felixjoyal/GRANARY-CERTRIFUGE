@@ -2,7 +2,7 @@
   --bg: #181410;
   --surface: #241e18;
   --surface-alt: #2e261e;
-  --border: #4a3b2a;
+  --border: #55432e;
   --accent: #d99b38;
   --accent-soft: #f0c977;
   --text: #f3eadb;
@@ -21,6 +21,10 @@ body {
   background: radial-gradient(circle at top, #272018 0%, var(--bg) 65%);
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+.hidden {
+  display: none !important;
 }
 
 .app-shell {
@@ -99,21 +103,37 @@ button {
   border: 1px solid var(--border);
   background: var(--surface-alt);
   color: var(--text);
-  padding: 7px 14px;
+  padding: 8px 14px;
   border-radius: 8px;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease, box-shadow 0.15s ease;
 }
 
 button:hover {
-  background: #3a3026;
+  background: #3d3226;
   border-color: var(--accent);
 }
 
 button:active {
   transform: translateY(1px);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, #e0a542 0%, #b87b22 100%);
+  border-color: #f0c977;
+  color: #1c140c;
+  box-shadow: 0 4px 14px rgba(217, 155, 56, 0.28);
+}
+
+.btn-primary:hover {
+  background: linear-gradient(180deg, #ebb455 0%, #c88729 100%);
+  border-color: #f7dba0;
+}
+
+.btn-muted {
+  color: var(--muted);
 }
 
 .canvas-wrap {
@@ -144,4 +164,153 @@ button:active {
   color: var(--muted);
   font-size: 0.75rem;
   pointer-events: none;
+}
+
+/* Main Menu & Modal Overlays */
+.overlay-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at center, rgba(20, 15, 11, 0.35) 0%, rgba(15, 11, 8, 0.76) 100%);
+}
+
+.menu-card,
+.modal-card {
+  width: min(100%, 420px);
+  padding: 28px 26px;
+  border-radius: 14px;
+  background: rgba(34, 27, 21, 0.9);
+  border: 1px solid rgba(217, 155, 56, 0.45);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  text-align: center;
+}
+
+.menu-emblem {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  background: radial-gradient(circle, var(--accent-soft) 0%, #8c5c19 65%, #3a260b 100%);
+  box-shadow: 0 0 18px rgba(217, 155, 56, 0.35);
+}
+
+.menu-title {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 0.05em;
+  color: var(--accent-soft);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+}
+
+.menu-tagline {
+  margin: 6px 0 22px;
+  font-size: 0.82rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.menu-buttons button {
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+
+.modal-card h2 {
+  margin: 0 0 6px;
+  color: var(--accent-soft);
+  letter-spacing: 0.04em;
+}
+
+.modal-subtitle {
+  margin: 0 0 18px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.level-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.level-tile {
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 12px 14px;
+}
+
+.level-num {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--accent-soft);
+}
+
+.level-name {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.level-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.info-list {
+  text-align: left;
+  margin: 0 0 20px;
+  padding-left: 18px;
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.info-list li + li {
+  margin-top: 8px;
+}
+
+.info-list code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #1a140f;
+  border: 1px solid var(--border);
+  color: var(--accent-soft);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 10px 0 22px;
+  text-align: left;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.92rem;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
 }
