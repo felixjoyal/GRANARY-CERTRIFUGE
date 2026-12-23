@@ -470,7 +470,7 @@
         }
       } else {
         // Adaptive supply rate based on level speed, gently throttled as drum fills
-        const baseRate = 1.6 + (currentLevel.number - 1) * 0.55;
+        const baseRate = 1.6 + (currentLevel.number - 1) * 0.9;
         const throttle = Math.max(0.35, 1 - loadRatio * 0.65);
         state.supplyRate = baseRate * throttle;
         const spawnInterval = 1 / state.supplyRate;
@@ -480,6 +480,14 @@
           state.spawnTimer -= spawnInterval;
           state.grains.push(spawnOreParticle(state.nextEntryIndex));
           state.nextEntryIndex = (state.nextEntryIndex + 1) % SILO_ENTRY_ANGLES.length;
+          // On Level 2+, occasionally release a paired ore from the opposite intake
+          if (
+            currentLevel.number >= 2 &&
+            state.grains.length < MAX_ACTIVE_ORE - 1 &&
+            Math.random() < 0.28
+          ) {
+            state.grains.push(spawnOreParticle(state.nextEntryIndex + 2));
+          }
         }
       }
     } else {
@@ -621,13 +629,14 @@
           });
           // Do not keep collected particle
           continue;
-        } else if (grain.life > 3.2) {
-          // Incorrect placement penalty: reduce efficiency and apply small score penalty
+        } else if (grain.life > (currentLevel.number >= 2 ? 2.4 : 3.2)) {
+          // Incorrect placement penalty: tighter reaction window on Level 2+
           grain.radius -= 12;
           grain.angularSpeed = -grain.angularSpeed * 0.8;
-          grain.life = 1.2;
-          state.efficiency = Math.max(35, state.efficiency - 2.0);
+          grain.life = 1.0;
+          state.efficiency = Math.max(0, state.efficiency - 2.0);
           state.score = Math.max(0, state.score - 5);
+          state.penalties = (state.penalties || 0) + 1;
           state.penaltyFlash = 0.25;
         }
       }
@@ -636,7 +645,7 @@
     }
     state.grains = activeGrains;
 
-    // Update per-chute throughput sample every second
+    // Update per-chute throughput sample every second & enforce Level 2+ balance check
     state.chuteSampleTimer = (state.chuteSampleTimer || 0) + dt;
     if (state.chuteSampleTimer >= 1.0 && state.chutes) {
       state.chutes.A.throughput = state.chutes.A.recent / state.chuteSampleTimer;
@@ -644,6 +653,14 @@
       state.chutes.A.recent = 0;
       state.chutes.B.recent = 0;
       state.chuteSampleTimer = 0;
+
+      if (currentLevel.number >= 2 && state.screen === GAME_STATES.PLAYING) {
+        const imbalance = Math.abs(state.chutes.A.count - state.chutes.B.count);
+        if (imbalance > 12) {
+          state.efficiency = Math.max(0, state.efficiency - 1.5);
+          state.chuteStatus = "Unbalanced";
+        }
+      }
     }
 
     // Update collection burst effects and penalty flash
