@@ -8,6 +8,49 @@
   const DRUM_ACCEL_RPM = 110;
   const DRUM_DAMPING = 2.8;
 
+  const ORE_TYPES = Object.freeze([
+    {
+      id: "fine",
+      name: "Fine Chaff",
+      density: 0.45,
+      targetRadius: 134,
+      color: "#9fb5a9",
+      stroke: "#dce8e1",
+      shape: "circle",
+      size: 4.5,
+      points: 10,
+    },
+    {
+      id: "grain",
+      name: "Amber Grain",
+      density: 0.75,
+      targetRadius: 174,
+      color: "#e0a542",
+      stroke: "#f7dba0",
+      shape: "diamond",
+      size: 5.5,
+      points: 15,
+    },
+    {
+      id: "heavy",
+      name: "Dense Iron",
+      density: 1.0,
+      targetRadius: 214,
+      color: "#c96843",
+      stroke: "#f0a988",
+      shape: "hex",
+      size: 6.2,
+      points: 25,
+    },
+  ]);
+
+  const SILO_ENTRY_ANGLES = [
+    -Math.PI * 0.78, // Upper-left main silo feed
+    -Math.PI * 0.22, // Upper-right main silo feed
+    Math.PI * 0.84,  // Lower-left conveyor feed
+    Math.PI * 0.16,  // Lower-right conveyor feed
+  ];
+
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
@@ -88,17 +131,38 @@
     lastDragAngle: 0,
   };
 
+  function spawnOreParticle(entryIndex) {
+    const oreType = ORE_TYPES[Math.floor(Math.random() * ORE_TYPES.length)];
+    const angle =
+      entryIndex !== undefined
+        ? SILO_ENTRY_ANGLES[entryIndex % SILO_ENTRY_ANGLES.length]
+        : SILO_ENTRY_ANGLES[Math.floor(Math.random() * SILO_ENTRY_ANGLES.length)];
+    return {
+      type: oreType,
+      angle: angle + (Math.random() - 0.5) * 0.12,
+      radius: 214,
+      targetRadius: oreType.targetRadius,
+      angularSpeed: 0.35 + (1 - oreType.density) * 0.35,
+      life: 0,
+      settled: false,
+      rotation: Math.random() * Math.PI * 2,
+    };
+  }
+
   function createInitialState() {
     const grains = [];
     const grainCount = 24;
     for (let i = 0; i < grainCount; i += 1) {
-      const ring = i % 3;
+      const oreType = ORE_TYPES[i % ORE_TYPES.length];
       grains.push({
+        type: oreType,
         angle: (Math.PI * 2 * i) / grainCount,
-        radius: 92 + ring * 44,
-        speed: 0.55 - ring * 0.11,
-        size: 4 + (i % 3),
-        hueOffset: (i % 5) * 3,
+        radius: oreType.targetRadius,
+        targetRadius: oreType.targetRadius,
+        angularSpeed: 0.35 + (1 - oreType.density) * 0.35,
+        life: 0,
+        settled: true,
+        rotation: (i * 0.7) % (Math.PI * 2),
       });
     }
 
@@ -107,6 +171,7 @@
       paused: false,
       elapsed: 0,
       playTime: 0,
+      spawnTimer: 0,
       rotorAngle: 0,
       rpm: currentLevel.rpm,
       score: 0,
@@ -335,8 +400,30 @@
       );
     }
 
+    // Spawn new mixed ore particles entering through silo inputs during gameplay
+    if (state.screen === GAME_STATES.PLAYING) {
+      state.spawnTimer += dt;
+      if (state.spawnTimer >= 0.45 && state.grains.length < 48) {
+        state.spawnTimer = 0;
+        state.grains.push(spawnOreParticle());
+      }
+    }
+
     for (const grain of state.grains) {
-      grain.angle += (angularVelocity * 0.45 + grain.speed) * dt;
+      grain.life += dt;
+      const densityFactor = grain.type ? grain.type.density : 0.75;
+      grain.angle += (angularVelocity * 0.42 * densityFactor + grain.angularSpeed) * dt;
+      grain.rotation += dt * (1.2 + densityFactor);
+
+      // Drift radially toward the ore's target collector ring
+      const diff = grain.targetRadius - grain.radius;
+      if (Math.abs(diff) > 0.6) {
+        const pull = 1.4 + (Math.abs(state.rpm) / MAX_RPM) * 2.4;
+        grain.radius += diff * Math.min(1, pull * dt);
+      } else {
+        grain.radius = grain.targetRadius;
+        grain.settled = true;
+      }
     }
   }
 
@@ -887,14 +974,42 @@
 
     ctx.restore();
 
-    // 4. Orbiting grain / ore particles sorted across collector rings
+    // 4. Orbiting mixed ore particles sorted toward their target collector rings
     for (const grain of state.grains) {
+      const ore = grain.type || ORE_TYPES[1];
       const gx = cx + Math.cos(grain.angle) * grain.radius;
       const gy = cy + Math.sin(grain.angle) * grain.radius;
-      ctx.fillStyle = `hsl(${38 + grain.hueOffset}, 78%, 62%)`;
+      const s = ore.size;
+
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(grain.rotation);
+      ctx.fillStyle = ore.color;
+      ctx.strokeStyle = ore.stroke;
+      ctx.lineWidth = 1.2;
+
       ctx.beginPath();
-      ctx.arc(gx, gy, grain.size, 0, Math.PI * 2);
+      if (ore.shape === "diamond") {
+        ctx.moveTo(0, -s * 1.15);
+        ctx.lineTo(s * 0.9, 0);
+        ctx.lineTo(0, s * 1.15);
+        ctx.lineTo(-s * 0.9, 0);
+        ctx.closePath();
+      } else if (ore.shape === "hex") {
+        for (let i = 0; i < 6; i += 1) {
+          const a = (Math.PI * 2 * i) / 6;
+          const px = Math.cos(a) * s;
+          const py = Math.sin(a) * s;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else {
+        ctx.arc(0, 0, s, 0, Math.PI * 2);
+      }
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
