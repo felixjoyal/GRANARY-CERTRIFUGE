@@ -144,6 +144,7 @@
         : SILO_ENTRY_ANGLES[Math.floor(Math.random() * SILO_ENTRY_ANGLES.length)];
     return {
       type: oreType,
+      lane: Math.random() < 0.5 ? "A" : "B",
       angle: angle + (Math.random() - 0.5) * 0.12,
       radius: 214,
       targetRadius: oreType.targetRadius,
@@ -570,6 +571,7 @@
           if (state.separatedOre < state.totalOre) {
             const targetKey = Math.cos(grain.angle) < 0 ? "A" : "B";
             const otherKey = targetKey === "A" ? "B" : "A";
+            const laneMatched = !grain.lane || grain.lane === targetKey;
             const chuteObj =
               state.chutes && state.chutes[targetKey].count < state.chutes[targetKey].capacity
                 ? state.chutes[targetKey]
@@ -581,8 +583,11 @@
               chuteObj.recent += 1;
             }
             state.separatedOre = Math.min(state.totalOre, state.separatedOre + 1);
-            state.score += ore.points;
-            state.efficiency = Math.min(100, state.efficiency + 1.5);
+            state.score += ore.points + (laneMatched ? 5 : 0);
+            state.efficiency = Math.max(
+              0,
+              Math.min(100, state.efficiency + (laneMatched ? 1.5 : -0.5))
+            );
             if (state.ringCounts && state.ringCounts[ore.id] !== undefined) {
               state.ringCounts[ore.id] += 1;
             }
@@ -1073,6 +1078,26 @@
     const cx = LOGICAL_WIDTH / 2;
     const cy = LOGICAL_HEIGHT / 2;
     const t = state.elapsed;
+
+    // Split lane divider cue on Level 2+
+    if (currentLevel.number >= 2) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(217, 155, 56, 0.24)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 246);
+      ctx.lineTo(cx, cy + 246);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = "rgba(240, 201, 119, 0.55)";
+      ctx.textAlign = "right";
+      ctx.fillText("LANE A", cx - 10, cy + 242);
+      ctx.textAlign = "left";
+      ctx.fillText("LANE B", cx + 10, cy + 242);
+      ctx.restore();
+    }
 
     // 1. Outer collector rings (segmented density sorting zones)
     const collectorRings = [
