@@ -7,6 +7,7 @@
   const MAX_RPM = 90;
   const DRUM_ACCEL_RPM = 110;
   const DRUM_DAMPING = 2.8;
+  const MAX_ACTIVE_ORE = 42;
 
   const ORE_TYPES = Object.freeze([
     {
@@ -79,6 +80,7 @@
     separated: document.getElementById("statSeparated"),
     remaining: document.getElementById("statRemaining"),
     chute: document.getElementById("statChute"),
+    throughput: document.getElementById("statThroughput"),
     efficiency: document.getElementById("statEfficiency"),
     efficiencyFill: document.getElementById("efficiencyFill"),
     pauseBtn: document.getElementById("btnPause"),
@@ -172,6 +174,8 @@
       elapsed: 0,
       playTime: 0,
       spawnTimer: 0,
+      supplyRate: 0,
+      nextEntryIndex: 0,
       rotorAngle: 0,
       rpm: currentLevel.rpm,
       score: 0,
@@ -226,6 +230,10 @@
     ui.chute.textContent = state.chuteStatus;
     ui.chute.classList.toggle("status-clear", state.chuteStatus === "Clear");
     ui.chute.classList.toggle("status-busy", state.chuteStatus !== "Clear");
+
+    if (ui.throughput) {
+      ui.throughput.textContent = `${(state.supplyRate || 0).toFixed(1)}/s`;
+    }
 
     ui.efficiency.textContent = `${eff}%`;
     ui.efficiencyFill.style.width = `${eff}%`;
@@ -403,13 +411,32 @@
       );
     }
 
-    // Spawn new mixed ore particles entering through silo inputs during gameplay
+    // Silo supply mechanism: controlled continuous release with anti-accumulation throttling
     if (state.screen === GAME_STATES.PLAYING) {
-      state.spawnTimer += dt;
-      if (state.spawnTimer >= 0.45 && state.grains.length < 48) {
-        state.spawnTimer = 0;
-        state.grains.push(spawnOreParticle());
+      const remainingToFeed = Math.max(0, state.totalOre - state.separatedOre);
+      const loadRatio = state.grains.length / MAX_ACTIVE_ORE;
+
+      if (remainingToFeed <= 0 || state.grains.length >= MAX_ACTIVE_ORE) {
+        state.supplyRate = 0;
+        if (state.grains.length >= MAX_ACTIVE_ORE) {
+          state.chuteStatus = "Full";
+        }
+      } else {
+        // Adaptive supply rate based on level speed, gently throttled as drum fills
+        const baseRate = 1.6 + (currentLevel.number - 1) * 0.55;
+        const throttle = Math.max(0.35, 1 - loadRatio * 0.65);
+        state.supplyRate = baseRate * throttle;
+        const spawnInterval = 1 / state.supplyRate;
+
+        state.spawnTimer += dt;
+        if (state.spawnTimer >= spawnInterval) {
+          state.spawnTimer -= spawnInterval;
+          state.grains.push(spawnOreParticle(state.nextEntryIndex));
+          state.nextEntryIndex = (state.nextEntryIndex + 1) % SILO_ENTRY_ANGLES.length;
+        }
       }
+    } else {
+      state.supplyRate = 0;
     }
 
     const activeGrains = [];
